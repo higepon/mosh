@@ -409,8 +409,8 @@ Object VM::runLoop(Object* code, jmp_buf returnPoint, bool returnTable /* = fals
             Object* const sp = sp_ - operand.toFixnum();
 
             const Object fpObject = index(sp, 0);
-            VM_ASSERT(fpObject.isObjectPointer());
-            fp_ = fpObject.toObjectPointer();
+            VM_ASSERT(fpObject.isFixnum());
+            fp_ = offsetToFp(fpObject);
 
             dc_ = index(sp, 1);
             VM_ASSERT(dc_.isProcedure());
@@ -426,7 +426,7 @@ Object VM::runLoop(Object* code, jmp_buf returnPoint, bool returnTable /* = fals
                 expandStack(stackSize_ / 10);
             }
             push(dc_);
-            push(Object::makeObjectPointer(fp_));
+            push(fpToOffset());
             NEXT;
         }
         CASE(LIST)
@@ -974,8 +974,8 @@ Object VM::runLoop(Object* code, jmp_buf returnPoint, bool returnTable /* = fals
             Object* const sp = sp_ - operand.toFixnum();
 
             const Object fpObject = index(sp, 0);
-            VM_ASSERT(fpObject.isObjectPointer());
-            fp_ = fpObject.toObjectPointer();
+            VM_ASSERT(fpObject.isFixnum());
+            fp_ = offsetToFp(fpObject);
 
             cl_ = index(sp, 1);
             if (!cl_.isProcedure()) {

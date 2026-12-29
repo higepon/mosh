@@ -279,12 +279,25 @@ private:
     Object evaluateUnsafe(Object* code, size_t codeSize, bool isCompiler = false);
     Object evaluateUnsafe(Vector* code, bool isCompiler = false);
 
+    // expandStack() moves the stack, and a continuation keeps a copy of it, so a frame pointer
+    // is saved in the stack as an offset from the bottom of the stack, never as an address.
+    // (-1 is for nullptr, see evaluateUnsafe)
+    Object fpToOffset() const
+    {
+        return Object::makeFixnum(nullptr == fp_ ? -1 : fp_ - stack_);
+    }
+
+    Object* offsetToFp(Object offset) const
+    {
+        return offset.toFixnum() < 0 ? nullptr : stack_ + offset.toFixnum();
+    }
+
     void makeCallFrame(Object* pc)
     {
         push(Object::makeObjectPointer(pc));
         push(dc_);
         push(cl_);
-        push(Object::makeObjectPointer(fp_));
+        push(fpToOffset());
     }
 
     Object* getDirectThreadedCode(/*const*/ Object* code, size_t length, bool isCompiler = false);
