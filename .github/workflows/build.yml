@@ -274,7 +274,7 @@ jobs:
     timeout-minutes: 40
     steps:
       - name: "Setup Alpine chroot"
-        uses: jirutka/setup-alpine@v1.1.2
+        uses: jirutka/setup-alpine@v1.4.1
       - name: "Install prerequisites"
         run: apk add gcc g++ make gmp-dev oniguruma-dev pkgconfig
         shell: alpine.sh --root {0}
@@ -309,7 +309,7 @@ jobs:
           tar xzv -f ${{ env.mosh_latest }}.tar.gz
           rm ${{ env.mosh_latest }}.tar.gz
       - name: "Build with VM"
-        uses: vmactions/freebsd-vm@v0.3.0
+        uses: vmactions/freebsd-vm@v1.6.2
         with:
           usesh: true
           copyback: false
@@ -337,7 +337,7 @@ jobs:
           tar xzv -f ${{ env.mosh_latest }}.tar.gz
           rm ${{ env.mosh_latest }}.tar.gz
       - name: "Build with VM"
-        uses: vmactions/netbsd-vm@v0.1.0
+        uses: vmactions/netbsd-vm@v1.5.5
         # FIXME: We need to fix `test_ffi` to enable check
         with:
           usesh: true
@@ -366,7 +366,7 @@ jobs:
           tar xzv -f ${{ env.mosh_latest }}.tar.gz
           rm ${{ env.mosh_latest }}.tar.gz
       - name: "Build with VM"
-        uses: vmactions/openbsd-vm@v0.1.1
+        uses: vmactions/openbsd-vm@v1.5.0
         with:
           usesh: true
           copyback: false
@@ -392,7 +392,7 @@ jobs:
           tar xzv -f ${{ env.mosh_latest }}.tar.gz
           rm ${{ env.mosh_latest }}.tar.gz
       - name: "Build with VM"
-        uses: vmactions/dragonflybsd-vm@v0.0.6
+        uses: vmactions/dragonflybsd-vm@v1.3.6
         with:
           usesh: true
           copyback: false
