@@ -13,7 +13,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-22.04, ubuntu-latest]
+        os: [ubuntu-24.04, ubuntu-latest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 90
     steps:
@@ -32,7 +32,7 @@ jobs:
       # We share r6rs & NaturalDocs cache between Ubuntu and macOS.
       - name: Cache R6RS doc
         id: cache-r6rs-doc
-        uses: actions/cache@v3
+        uses: actions/cache@v5
         with:
           path: ${{ env.R6RS_DOC_PATH }}
           key: ${{ matrix.os }}-${{ env.R6RS_DOC_PATH }}
@@ -44,7 +44,7 @@ jobs:
           tar zvxf r6rs.tar.gz
       - name: Cache NaturalDocs
         id: cache-natural-docs
-        uses: actions/cache@v3
+        uses: actions/cache@v5
         with:
           path: ${{ env.NATURAL_DOCS_PATH }}
           key: ${{ matrix.os }}-${{ env.NATURAL_DOCS_PATH }}
@@ -59,7 +59,7 @@ jobs:
           unzip -o ../NaturalDocs-1.4.zip
       - name: Cache Stable Mosh
         id: cache-stable-mosh-linux
-        uses: actions/cache@v3
+        uses: actions/cache@v5
         with:
           path: ${{ env.STABLE_MOSH_PATH }}
           key: ${{ matrix.os }}-${{ env.STABLE_MOSH_PATH }}
@@ -78,7 +78,7 @@ jobs:
         run: >
           cd $STABLE_MOSH_PATH &&
           sudo make install
-      - uses: actions/checkout@v3
+      - uses: actions/checkout@v5
         with:
           path: mosh-latest
       - name: Build and test the latest changes.
@@ -104,7 +104,7 @@ jobs:
           make check &&
           make install
       - name: Install jj so that we can edit compile_commands.json.
-        if: matrix.os == 'ubuntu-22.04' || matrix.os == 'ubuntu-latest'
+        if: matrix.os == 'ubuntu-24.04' || matrix.os == 'ubuntu-latest'
         run: >
           wget https://github.com/tidwall/jj/archive/refs/tags/v1.9.2.tar.gz &&
           tar zvxf v1.9.2.tar.gz &&
@@ -114,7 +114,7 @@ jobs:
       # TODO(higepon): Find better way to exclude some files from clang-tidy.
       # bear version 3 doesn't have exlude option.
       - name: Run clang-tidy and treat warnings as error using bear 3.x.
-        if: matrix.os == 'ubuntu-22.04' || matrix.os == 'ubuntu-latest'
+        if: matrix.os == 'ubuntu-24.04' || matrix.os == 'ubuntu-latest'
         run: >
           cd ${{ github.workspace }}/mosh-latest &&
           make clean &&
@@ -128,12 +128,12 @@ jobs:
           jj -i tmp2.json '#(file!%"*tab.cpp")#' > compile_commands.json &&
           echo "jj successfully done" &&
           run-clang-tidy -header-filter=src -quiet
-      - uses: actions/upload-artifact@v2
+      - uses: actions/upload-artifact@v4
         with:
           name: source-${{ matrix.os }}
           path: mosh-latest/mosh-*.tar.gz
       - name: Upload to release
-        uses: softprops/action-gh-release@v1
+        uses: softprops/action-gh-release@v2
         if: |
           startsWith(github.ref, 'refs/tags/')
         with:
@@ -145,13 +145,14 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest, macos-12]
+        os: [macos-latest, macos-15-intel]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 90
     steps:
       - name: Set env
         run: |
           # Use homebrew bison instead of /usr/bin/bison
+          echo "/opt/homebrew/opt/bison/bin" >> $GITHUB_PATH
           echo "/usr/local/opt/bison/bin" >> $GITHUB_PATH
           echo "STABLE_MOSH_PATH=${{ env.mosh_stable }}" >> $GITHUB_ENV
           echo "NATURAL_DOCS_PATH=~/NaturalDocs-1.4" >> $GITHUB_ENV
@@ -164,7 +165,7 @@ jobs:
       # We share r6rs & NaturalDocs between Ubuntu and macOS.
       - name: Cache R6RS doc
         id: cache-r6rs-doc
-        uses: actions/cache@v3
+        uses: actions/cache@v5
         with:
           path: ${{ env.R6RS_DOC_PATH }}
           key: ${{ matrix.os }}-${{ env.R6RS_DOC_PATH }}
@@ -176,7 +177,7 @@ jobs:
           tar zvxf r6rs.tar.gz
       - name: Cache NaturalDocs
         id: cache-natural-docs
-        uses: actions/cache@v3
+        uses: actions/cache@v5
         with:
           path: ${{ env.NATURAL_DOCS_PATH }}
           key: ${{ matrix.os }}-${{ env.NATURAL_DOCS_PATH }}
@@ -191,7 +192,7 @@ jobs:
           unzip -o ../NaturalDocs-1.4.zip
       - name: Cache Stable Mosh
         id: cache-stable-mosh-macos
-        uses: actions/cache@v3
+        uses: actions/cache@v5
         with:
           path: ${{ env.STABLE_MOSH_PATH }}
           key: ${{ matrix.os }}-${{ env.STABLE_MOSH_PATH }}
@@ -209,7 +210,7 @@ jobs:
         run: >
           cd $STABLE_MOSH_PATH &&
           sudo make install
-      - uses: actions/checkout@v3
+      - uses: actions/checkout@v5
         with:
           path: mosh-latest
       - name: Build and test the latest changes.
@@ -232,7 +233,7 @@ jobs:
           make &&
           make check &&
           make install
-      - uses: actions/upload-artifact@v2
+      - uses: actions/upload-artifact@v4
         with:
           name: source-${{ matrix.os }}
           path: mosh-latest/mosh-*.tar.gz
@@ -248,7 +249,7 @@ jobs:
         with: # Perhaps we might want: git,cmake,automake,autoconf,libgc-devel as well later
           packages: make,gcc-core,git,gcc-g++,libgmp-devel,libonig-devel,pkg-config
       - name: "Download artifact"
-        uses: actions/download-artifact@v3
+        uses: actions/download-artifact@v4
         with:
           name: source-ubuntu-latest
           path: build
@@ -277,7 +278,7 @@ jobs:
         run: apk add gcc g++ make gmp-dev oniguruma-dev pkgconfig
         shell: alpine.sh --root {0}
       - name: "Download artifact"
-        uses: actions/download-artifact@v3
+        uses: actions/download-artifact@v4
         with:
           name: source-ubuntu-latest
       - name: "Extract artifact"
@@ -295,11 +296,11 @@ jobs:
   build-dist-fbsd:
     name: "FreeBSD VM"
     needs: build-linux
-    runs-on: macos-12
+    runs-on: macos-15-intel
     timeout-minutes: 40
     steps:
       - name: "Download artifact"
-        uses: actions/download-artifact@v3
+        uses: actions/download-artifact@v4
         with:
           name: source-ubuntu-latest
       - name: "Extract artifact"
@@ -323,11 +324,11 @@ jobs:
   build-dist-nbsd:
     name: "NetBSD VM"
     needs: build-linux
-    runs-on: macos-12
+    runs-on: macos-15-intel
     timeout-minutes: 40
     steps:
       - name: "Download artifact"
-        uses: actions/download-artifact@v3
+        uses: actions/download-artifact@v4
         with:
           name: source-ubuntu-latest
       - name: "Extract artifact"
@@ -352,11 +353,11 @@ jobs:
   build-dist-obsd:
     name: "OpenBSD VM (Build only)"
     needs: build-linux
-    runs-on: macos-12
+    runs-on: macos-15-intel
     timeout-minutes: 40
     steps:
       - name: "Download artifact"
-        uses: actions/download-artifact@v3
+        uses: actions/download-artifact@v4
         with:
           name: source-ubuntu-latest
       - name: "Extract artifact"
@@ -378,11 +379,11 @@ jobs:
   build-dist-dfly:
     name: "DragonFly VM"
     needs: build-linux
-    runs-on: macos-12
+    runs-on: macos-15-intel
     timeout-minutes: 40
     steps:
       - name: "Download artifact"
-        uses: actions/download-artifact@v3
+        uses: actions/download-artifact@v4
         with:
           name: source-ubuntu-latest
       - name: "Extract artifact"
@@ -423,7 +424,7 @@ jobs:
         run: |
           cmake -E tar xv nmosh-build-prerequisites-winnative.zip
       - name: "Download artifact"
-        uses: actions/download-artifact@v3
+        uses: actions/download-artifact@v4
         with:
           name: source-ubuntu-latest
           path: src
@@ -452,7 +453,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-22.04, ubuntu-latest]
+        os: [ubuntu-24.04, ubuntu-latest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 90
     steps:
@@ -461,18 +462,15 @@ jobs:
           sudo apt update
           sudo apt install -y re2c
       - name: Checkout repository
-        uses: actions/checkout@v2
+        uses: actions/checkout@v5
 
       - name: Setup Rust
-        uses: actions-rs/toolchain@v1
+        uses: dtolnay/rust-toolchain@stable
         with:
-          profile: minimal
-          toolchain: stable
-          override: true
           components: rustfmt, clippy
 
       - name: Cache cargo dependencies
-        uses: actions/cache@v2
+        uses: actions/cache@v5
         with:
           path: |
             ~/.cargo/registry
@@ -481,26 +479,15 @@ jobs:
           key: ${{ runner.os }}-cargo-${{ hashFiles('**/Cargo.lock') }}
 
       - name: Build
-        uses: actions-rs/cargo@v1
-        with:
-          command: build
-          args: --verbose --manifest-path rmosh/Cargo.toml
+        run: cargo build --verbose --manifest-path rmosh/Cargo.toml
 
       - name: Run tests
         run: |
-          cd rmosh &&        
+          cd rmosh &&
           make test
-      - name: Checkout repository
-        uses: actions/checkout@v2
+
       - name: Check formatting
-        uses: actions-rs/cargo@v1
-        with:
-          command: fmt
-          args: --manifest-path rmosh/Cargo.toml --all -- --check
+        run: cargo fmt --manifest-path rmosh/Cargo.toml --all -- --check
 
       - name: Run Clippy (linter)
-        uses: actions-rs/cargo@v1
-        with:
-          command: clippy
-          args: --manifest-path rmosh/Cargo.toml --all-targets --all-features -- -D warnings
-
+        run: cargo clippy --manifest-path rmosh/Cargo.toml --all-targets --all-features -- -D warnings
