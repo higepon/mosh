@@ -13,7 +13,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, ubuntu-latest]
+        os: [ubuntu-22.04, ubuntu-latest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 90
     steps:
@@ -28,7 +28,7 @@ jobs:
       - name: Install tools
         run: |
           sudo apt update
-          sudo apt install -y wget make libgmp-dev autoconf automake golang-go
+          sudo apt install -y gauche wget make libgmp-dev autoconf automake golang-go
           sudo apt install -y re2c bison git bear clang-tidy unzip libonig-dev
       # We share r6rs & NaturalDocs cache between Ubuntu and macOS.
       - name: Cache R6RS doc
@@ -105,7 +105,7 @@ jobs:
           make check &&
           make install
       - name: Install jj so that we can edit compile_commands.json.
-        if: matrix.os == 'ubuntu-24.04' || matrix.os == 'ubuntu-latest'
+        if: matrix.os == 'ubuntu-22.04' || matrix.os == 'ubuntu-latest'
         run: >
           wget https://github.com/tidwall/jj/archive/refs/tags/v1.9.2.tar.gz &&
           tar zvxf v1.9.2.tar.gz &&
@@ -115,7 +115,7 @@ jobs:
       # TODO(higepon): Find better way to exclude some files from clang-tidy.
       # bear version 3 doesn't have exlude option.
       - name: Run clang-tidy and treat warnings as error using bear 3.x.
-        if: matrix.os == 'ubuntu-24.04' || matrix.os == 'ubuntu-latest'
+        if: matrix.os == 'ubuntu-22.04' || matrix.os == 'ubuntu-latest'
         run: >
           cd ${{ github.workspace }}/mosh-latest &&
           make clean &&
