@@ -185,5 +185,22 @@
   (bytevector-s64-native-set! bv 0 n)
   (test-equal n (bytevector-s64-native-ref bv 0)))
 
+;; A continuation captured before the stack is expanded must still find its arguments after the expansion.
+(define stack-test-k #f)
+(define stack-test-results '())
+(define (stack-test-capture a)
+  (call/cc (lambda (c) (set! stack-test-k c)))
+  a)
+(define (stack-test-deep n)
+  (if (= n 0) 0 (+ 1 (stack-test-deep (- n 1)))))
+(define (stack-test)
+  (let ((r (stack-test-capture 'good)))
+    (set! stack-test-results (cons r stack-test-results))
+    (when (= (length stack-test-results) 1)
+      (stack-test-deep 100000)
+      (stack-test-k #f))))
+(stack-test)
+(test-equal '(good good) stack-test-results)
+
 (test-results)
 

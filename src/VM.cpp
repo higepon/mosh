@@ -672,20 +672,13 @@ Object VM::getStackTraceObj()
             if (!((*cl).isClosure()) && !((*cl).isCProcedure())) {
                 break;
             }
-            // next fp is Object pointer, so 4byte aligned.
-            // if it is not Object pointer, may be tail call
-            Object* nextFp = fp - FP_OFFSET_IN_FRAME;
-            if (!(nextFp->isRawPointer())) {
+            // next fp is an offset from the bottom of the stack (see fpToOffset),
+            // and the frame of the caller is always lower in the stack.
+            const Object nextFp = *(fp - FP_OFFSET_IN_FRAME);
+            if (!nextFp.isFixnum() || nextFp.toFixnum() < 0 || nextFp.toFixnum() >= fp - stack_) {
                 break;
             }
-
-            if (!mayBeStackPointer(nextFp)) {
-//                getOutputPort().toTextualOutputPort()->format(UC("[[[[~a]]]]"), *nextFp);
-                break;
-            }
-
-            VM_ASSERT(nextFp->isObjectPointer());
-            fp = nextFp->toObjectPointer();
+            fp = offsetToFp(nextFp);
         } else {
             break;
         }
@@ -768,20 +761,13 @@ Object VM::getStackTrace()
             if (!((*cl).isClosure()) && !((*cl).isCProcedure())) {
                 break;
             }
-            // next fp is Object pointer, so 4byte aligned.
-            // if it is not Object pointer, may be tail call
-            Object* nextFp = fp - FP_OFFSET_IN_FRAME;
-            if (!(nextFp->isRawPointer())) {
+            // next fp is an offset from the bottom of the stack (see fpToOffset),
+            // and the frame of the caller is always lower in the stack.
+            const Object nextFp = *(fp - FP_OFFSET_IN_FRAME);
+            if (!nextFp.isFixnum() || nextFp.toFixnum() < 0 || nextFp.toFixnum() >= fp - stack_) {
                 break;
             }
-
-            if (!mayBeStackPointer(nextFp)) {
-//                getOutputPort().toTextualOutputPort()->format(UC("[[[[~a]]]]"), *nextFp);
-                break;
-            }
-
-            VM_ASSERT(nextFp->isObjectPointer());
-            fp = nextFp->toObjectPointer();
+            fp = offsetToFp(nextFp);
         } else {
             break;
         }
@@ -915,7 +901,9 @@ void VM::expandStack(int plusSize)
         callAssertionViolationImmidiaImmediately(this, UC("#<closure>"), UC("stack overflow"), L1(Object::makeFixnum(static_cast<int>(sp_ - stack_))));
     }
     memcpy(nextStack, stack_, sizeof(Object) * stackSize_);
-    fp_ = nextStack + (fp_ - stack_);
+    if (fp_ != nullptr) {
+        fp_ = nextStack + (fp_ - stack_);
+    }
     sp_ = nextStack + (sp_ - stack_);
     stackEnd_ = nextStack + nextStackSize;
     stack_ = nextStack;
