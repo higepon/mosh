@@ -21,13 +21,14 @@ jobs:
         run: |
           pwd
           echo "LD_LIBRARY_PATH=/usr/local/lib" >> $GITHUB_ENV
+          echo "CPPFLAGS=-U_FORTIFY_SOURCE" >> $GITHUB_ENV
           echo "STABLE_MOSH_PATH=${{ env.mosh_stable }}" >> $GITHUB_ENV
           echo "NATURAL_DOCS_PATH=~/NaturalDocs-1.4" >> $GITHUB_ENV
           echo "R6RS_DOC_PATH=r6rs" >> $GITHUB_ENV          
       - name: Install tools
         run: |
           sudo apt update
-          sudo apt install -y gauche wget make libgmp-dev autoconf automake golang-go
+          sudo apt install -y wget make libgmp-dev autoconf automake golang-go
           sudo apt install -y re2c bison git bear clang-tidy unzip libonig-dev
       # We share r6rs & NaturalDocs cache between Ubuntu and macOS.
       - name: Cache R6RS doc
