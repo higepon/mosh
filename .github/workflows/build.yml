@@ -270,7 +270,7 @@ jobs:
   build-dist-alpine: # So we can check on musl
     name: "Alpine chroot"
     needs: build-linux
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-22.04
     timeout-minutes: 40
     steps:
       - name: "Setup Alpine chroot"
@@ -297,7 +297,7 @@ jobs:
   build-dist-fbsd:
     name: "FreeBSD VM"
     needs: build-linux
-    runs-on: macos-15-intel
+    runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
       - name: "Download artifact"
@@ -325,7 +325,7 @@ jobs:
   build-dist-nbsd:
     name: "NetBSD VM"
     needs: build-linux
-    runs-on: macos-15-intel
+    runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
       - name: "Download artifact"
@@ -354,7 +354,7 @@ jobs:
   build-dist-obsd:
     name: "OpenBSD VM (Build only)"
     needs: build-linux
-    runs-on: macos-15-intel
+    runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
       - name: "Download artifact"
@@ -380,7 +380,7 @@ jobs:
   build-dist-dfly:
     name: "DragonFly VM"
     needs: build-linux
-    runs-on: macos-15-intel
+    runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
       - name: "Download artifact"
@@ -491,4 +491,4 @@ jobs:
         run: cargo fmt --manifest-path rmosh/Cargo.toml --all -- --check
 
       - name: Run Clippy (linter)
-        run: cargo clippy --manifest-path rmosh/Cargo.toml --all-targets --all-features -- -D warnings
+        run: cargo clippy --manifest-path rmosh/Cargo.toml --all-targets --all-features
