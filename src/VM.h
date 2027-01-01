@@ -289,7 +289,8 @@ private:
 
     Object* offsetToFp(Object offset) const
     {
-        return offset.toFixnum() < 0 ? nullptr : stack_ + offset.toFixnum();
+        const fixedint off = offset.toFixnum();
+        return off < 0 ? nullptr : stack_ + off;
     }
 
     void makeCallFrame(Object* pc)
