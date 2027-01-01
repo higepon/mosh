@@ -421,9 +421,9 @@ Object VM::runLoop(Object* code, jmp_buf returnPoint, bool returnTable /* = fals
         CASE(LET_FRAME)
         {
             const Object maxStack = fetchOperand();
-            if (maxStack.toFixnum() + sp_ >= stackEnd_) {
+            if (MOSH_UNLIKELY(maxStack.toFixnum() + sp_ >= stackEnd_)) {
 //                printf("LET_FRAME: stack expansion\n");
-                expandStack(stackSize_ / 10);
+                expandStack(stackSize_);
             }
             push(dc_);
             push(fpToOffset());
@@ -864,9 +864,9 @@ Object VM::runLoop(Object* code, jmp_buf returnPoint, bool returnTable /* = fals
         {
             VM_ASSERT(ac_.isClosure());
             const Closure* const c = ac_.toClosure();
-            if (c->maxStack + sp_ >= stackEnd_) {
+            if (MOSH_UNLIKELY(c->maxStack + sp_ >= stackEnd_)) {
 //                printf("CALL: stack expansion\n");
-                expandStack(stackSize_ / 10);
+                expandStack(stackSize_);
             }
             COUNT_CALL(ac_);
             const Object argLength = fetchOperand();
@@ -888,9 +888,9 @@ Object VM::runLoop(Object* code, jmp_buf returnPoint, bool returnTable /* = fals
 
             VM_ASSERT(ac_.isClosure());
             const Closure* const c = ac_.toClosure();
-            if (c->maxStack + sp_ >= stackEnd_) {
+            if (MOSH_UNLIKELY(c->maxStack + sp_ >= stackEnd_)) {
 //                printf("CALL: stack expansion\n");
-                expandStack(stackSize_ / 10);
+                expandStack(stackSize_);
             }
             COUNT_CALL(ac_);
             const Object argLength = depth;
