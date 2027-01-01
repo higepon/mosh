@@ -566,6 +566,15 @@ Object VM::runLoop(Object* code, jmp_buf returnPoint, bool returnTable /* = fals
         CASE(NUMBER_MUL)
         {
             const Object n = pop();
+#if defined(__GNUC__) || defined(__clang__)
+            if (n.isFixnum() && ac_.isFixnum()) {
+                fixedint prod = 0;
+                if (!__builtin_mul_overflow(n.toFixnum(), ac_.toFixnum(), &prod) && Fixnum::canFit(prod)) {
+                    ac_ = Object::makeFixnum(prod);
+                    NEXT1;
+                }
+            }
+#endif
             if (n.isFlonum()) {
                 if (ac_.isFlonum()) {
                     ac_ = Flonum::mul(n.toFlonum(), ac_.toFlonum());

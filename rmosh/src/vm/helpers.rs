@@ -75,6 +75,9 @@ impl Vm {
 
     #[inline(always)]
     pub(super) fn pop(&mut self) -> Object {
+        if self.stack_len() == 0 {
+            bug!("Stack underflow")
+        }
         unsafe {
             self.sp = self.dec(self.sp, 1);
             *self.sp
@@ -83,12 +86,12 @@ impl Vm {
 
     #[inline(always)]
     pub(super) fn push(&mut self, value: Object) {
+        if self.stack_len() >= STACK_SIZE {
+            bug!("Stack overflow")
+        }
         unsafe {
             *self.sp = value;
             self.sp = self.inc(self.sp, 1);
-            if self.stack_len() >= STACK_SIZE {
-                bug!("Stack overflow")
-            }
         }
     }
 
