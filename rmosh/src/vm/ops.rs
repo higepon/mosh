@@ -486,7 +486,7 @@ impl Vm {
         let num_free_vars = self.isize_operand();
         let _max_stack = self.operand();
         let src_info = self.operand();
-        let mut free_vars = vec![];
+        let mut free_vars = Vec::with_capacity(num_free_vars as usize);
         let start = self.dec(self.sp, 1);
         for i in 0..num_free_vars {
             let var = unsafe { *start.offset(-i) };

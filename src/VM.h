@@ -295,10 +295,12 @@ private:
 
     void makeCallFrame(Object* pc)
     {
-        push(Object::makeObjectPointer(pc));
-        push(dc_);
-        push(cl_);
-        push(fpToOffset());
+        Object* const sp = sp_;
+        sp[0] = Object::makeObjectPointer(pc);
+        sp[1] = dc_;
+        sp[2] = cl_;
+        sp[3] = fpToOffset();
+        sp_ = sp + 4;
     }
 
     Object* getDirectThreadedCode(/*const*/ Object* code, size_t length, bool isCompiler = false);

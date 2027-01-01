@@ -1221,6 +1221,20 @@ Object VM::runLoop(Object* code, jmp_buf returnPoint, bool returnTable /* = fals
         // Branch on not less than or equal
         CASE(BRANCH_NOT_LE)
         {
+            const Object lhs = pop();
+            if (lhs.isFixnum() && ac_.isFixnum()) {
+                if (lhs.val <= ac_.val) {
+                    ac_ = Object::True;
+                    pc_++;
+                } else {
+                    ac_ = Object::False;
+                    const Object skipSize = fetchOperand();
+                    MOSH_ASSERT(skipSize.isFixnum());
+                    skip(skipSize.toFixnum() - 1);
+                }
+                NEXT;
+            }
+            push(lhs);
             NUM_CMP_LOCAL(<=, <=, le);
             BRANCH_ON_FALSE;
             NEXT;
@@ -1228,6 +1242,20 @@ Object VM::runLoop(Object* code, jmp_buf returnPoint, bool returnTable /* = fals
         // Branch on not less than
         CASE(BRANCH_NOT_LT)
         {
+            const Object lhs = pop();
+            if (lhs.isFixnum() && ac_.isFixnum()) {
+                if (lhs.val < ac_.val) {
+                    ac_ = Object::True;
+                    pc_++;
+                } else {
+                    ac_ = Object::False;
+                    const Object skipSize = fetchOperand();
+                    MOSH_ASSERT(skipSize.isFixnum());
+                    skip(skipSize.toFixnum() - 1);
+                }
+                NEXT;
+            }
+            push(lhs);
             NUM_CMP_LOCAL(<, <, lt);
             BRANCH_ON_FALSE;
             NEXT;
@@ -1235,6 +1263,20 @@ Object VM::runLoop(Object* code, jmp_buf returnPoint, bool returnTable /* = fals
         // Branch on not greater than or equal
         CASE(BRANCH_NOT_GE)
         {
+            const Object lhs = pop();
+            if (lhs.isFixnum() && ac_.isFixnum()) {
+                if (lhs.val >= ac_.val) {
+                    ac_ = Object::True;
+                    pc_++;
+                } else {
+                    ac_ = Object::False;
+                    const Object skipSize = fetchOperand();
+                    MOSH_ASSERT(skipSize.isFixnum());
+                    skip(skipSize.toFixnum() - 1);
+                }
+                NEXT;
+            }
+            push(lhs);
             NUM_CMP_LOCAL(>=, >=, ge);
             BRANCH_ON_FALSE;
             NEXT;
@@ -1242,6 +1284,20 @@ Object VM::runLoop(Object* code, jmp_buf returnPoint, bool returnTable /* = fals
         // Branch on not greater than
         CASE(BRANCH_NOT_GT)
         {
+            const Object lhs = pop();
+            if (lhs.isFixnum() && ac_.isFixnum()) {
+                if (lhs.val > ac_.val) {
+                    ac_ = Object::True;
+                    pc_++;
+                } else {
+                    ac_ = Object::False;
+                    const Object skipSize = fetchOperand();
+                    MOSH_ASSERT(skipSize.isFixnum());
+                    skip(skipSize.toFixnum() - 1);
+                }
+                NEXT;
+            }
+            push(lhs);
             NUM_CMP_LOCAL(>, >, gt);
             BRANCH_ON_FALSE;
             NEXT;
@@ -1249,6 +1305,20 @@ Object VM::runLoop(Object* code, jmp_buf returnPoint, bool returnTable /* = fals
         // Branch on not number equal
         CASE(BRANCH_NOT_NUMBER_EQUAL)
         {
+            const Object lhs = pop();
+            if (lhs.isFixnum() && ac_.isFixnum()) {
+                if (lhs.val == ac_.val) {
+                    ac_ = Object::True;
+                    pc_++;
+                } else {
+                    ac_ = Object::False;
+                    const Object skipSize = fetchOperand();
+                    MOSH_ASSERT(skipSize.isFixnum());
+                    skip(skipSize.toFixnum() - 1);
+                }
+                NEXT;
+            }
+            push(lhs);
             NUM_CMP_LOCAL(==, =, eq);
             BRANCH_ON_FALSE;
             NEXT;
