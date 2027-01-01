@@ -53,6 +53,8 @@
 #include "Callable.h"
 #include "OSCompat.h"
 #include "FileBinaryInputPort.h"
+#include <new>
+#include <utility>
 #include "FileBinaryOutputPort.h"
 #include "TextualOutputPort.h"
 #include "TextualInputPort.h"
@@ -319,45 +321,62 @@ Object Object::makeRegMatch(OnigRegion* region, const ucs4string& text)
     return Object(reinterpret_cast<intptr_t>(new HeapObject(HeapObject::RegMatch,
                                                         reinterpret_cast<intptr_t>(new RegMatch(region, text)))));
 }
+namespace {
+template <typename T, typename... Args>
+inline intptr_t allocFusedHeapObject(intptr_t type, Args&&... args)
+{
+#ifdef USE_BOEHM_GC
+    constexpr size_t align = alignof(T) > alignof(HeapObject) ? alignof(T) : alignof(HeapObject);
+    constexpr size_t offset = (sizeof(HeapObject) + align - 1) & ~(align - 1);
+    auto* raw = static_cast<char*>(GC_MALLOC_IGNORE_OFF_PAGE(offset + sizeof(T)));
+    auto* inner = new (raw + offset) T(std::forward<Args>(args)...);
+    auto* ho = new (raw) HeapObject(type, reinterpret_cast<intptr_t>(inner));
+    return reinterpret_cast<intptr_t>(ho);
+#else
+    return reinterpret_cast<intptr_t>(new HeapObject(type, reinterpret_cast<intptr_t>(new T(std::forward<Args>(args)...))));
+#endif
+}
+} // namespace
+
 Object Object::makeSymbol(const ucs4char* str)
 {
-    return Object(reinterpret_cast<intptr_t>(new HeapObject(HeapObject::Symbol, reinterpret_cast<intptr_t>(new Symbol(str)))));
+    return Object(allocFusedHeapObject<Symbol>(HeapObject::Symbol, str));
 }
 
 Object Object::makeBox(Object o)
 {
-    return Object(reinterpret_cast<intptr_t>(new HeapObject(HeapObject::Box, reinterpret_cast<intptr_t>(new Box(o)))));
+    return Object(allocFusedHeapObject<Box>(HeapObject::Box, o));
 }
 
 Object Object::makeByteVector(int n)
 {
-    return Object(reinterpret_cast<intptr_t>(new HeapObject(HeapObject::ByteVector, reinterpret_cast<intptr_t>(new ByteVector(n)))));
+    return Object(allocFusedHeapObject<ByteVector>(HeapObject::ByteVector, n));
 }
 
 Object Object::makeByteVector(int n, int8_t v)
 {
-    return Object(reinterpret_cast<intptr_t>(new HeapObject(HeapObject::ByteVector, reinterpret_cast<intptr_t>(new ByteVector(n, v)))));
+    return Object(allocFusedHeapObject<ByteVector>(HeapObject::ByteVector, n, v));
 }
 
 Object Object::makeByteVector(const char* src, size_t length)
 {
-    return Object(reinterpret_cast<intptr_t>(new HeapObject(HeapObject::ByteVector, reinterpret_cast<intptr_t>(new ByteVector(src, length)))));
+    return Object(allocFusedHeapObject<ByteVector>(HeapObject::ByteVector, src, length));
 }
 
 Object Object::makeStack(Object* src, int size)
 {
-    return Object(reinterpret_cast<intptr_t>(new HeapObject(HeapObject::Stack, reinterpret_cast<intptr_t>(new Stack(src, size)))));
+    return Object(allocFusedHeapObject<Stack>(HeapObject::Stack, src, size));
 }
 
 
 Object Object::makeEqHashTable()
 {
-    return Object(reinterpret_cast<intptr_t>(new HeapObject(HeapObject::EqHashTable, reinterpret_cast<intptr_t>(new EqHashTable()))));
+    return Object(allocFusedHeapObject<EqHashTable>(HeapObject::EqHashTable));
 }
 
 Object Object::makeEqvHashTable(VM* theVM)
 {
-    return Object(reinterpret_cast<intptr_t>(new HeapObject(HeapObject::EqvHashTable, reinterpret_cast<intptr_t>(new EqvHashTable(theVM)))));
+    return Object(allocFusedHeapObject<EqvHashTable>(HeapObject::EqvHashTable, theVM));
 }
 
 
@@ -386,7 +405,10 @@ Object Object::makeCallable(Callable* callable)
 
 Object Object::makeRatnum(fixedint numerator, fixedint denominator)
 {
-    return Object::makeRatnum(new Ratnum(numerator, denominator));
+    if (denominator == 1) {
+        return Object::makeFixnum(numerator);
+    }
+    return Object(allocFusedHeapObject<Ratnum>(HeapObject::Ratnum, numerator, denominator));
 }
 
 Object Object::makeRatnum(Ratnum* r)
@@ -405,8 +427,7 @@ Object Object::makeCompnum(Object real, Object imag)
     if (Arithmetic::isExactZero(imag)) {
         return real;
     } else {
-        return Object(reinterpret_cast<intptr_t>(new HeapObject(HeapObject::Compnum,
-                                                            reinterpret_cast<intptr_t>(new Compnum(real, imag)))));
+        return Object(allocFusedHeapObject<Compnum>(HeapObject::Compnum, real, imag));
     }
 }
 
