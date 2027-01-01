@@ -405,8 +405,18 @@ Object Object::makeCallable(Callable* callable)
 
 Object Object::makeRatnum(fixedint numerator, fixedint denominator)
 {
-    if (denominator == 1) {
+    if (denominator == 1 && Fixnum::canFit(numerator)) {
         return Object::makeFixnum(numerator);
+    }
+    if (denominator != 0 && denominator != -1 && numerator % denominator == 0) {
+        const fixedint q = numerator / denominator;
+        if (Fixnum::canFit(q)) {
+            return Object::makeFixnum(q);
+        }
+        return Object::makeRatnum(new Ratnum(numerator, denominator));
+    }
+    if (denominator == -1 || denominator == 0) {
+        return Object::makeRatnum(new Ratnum(numerator, denominator));
     }
     return Object(allocFusedHeapObject<Ratnum>(HeapObject::Ratnum, numerator, denominator));
 }
