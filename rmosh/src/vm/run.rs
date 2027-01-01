@@ -305,7 +305,7 @@ impl Vm {
                 }
                 Op::Display => {
                     let num_free_vars = self.isize_operand();
-                    let mut free_vars = Vec::with_capacity(num_free_vars as usize);
+                    let mut free_vars = vec![];
                     let start = self.dec(self.sp, 1);
                     for i in 0..num_free_vars {
                         let var = unsafe { *start.offset(-i) };
