@@ -178,7 +178,10 @@ inline Object* VM::disasm(Object* code, size_t length)
 {
 #ifdef USE_DIRECT_THREADED_CODE
     Object* direct = Object::makeObjectArray(length);
-    void** table = (void**)runLoop(NULL, NULL, true).val;
+    static void** table = nullptr;
+    if (table == nullptr) {
+        table = (void**)runLoop(nullptr, nullptr, true).val;
+    }
     for (size_t i = 0; i < length; i++) {
         // Direct threaded code
         // Be careful on using direct threaded code for following case.

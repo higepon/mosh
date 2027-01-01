@@ -32,6 +32,8 @@
 #ifndef SCHEME_VECTOR_H_
 #define SCHEME_VECTOR_H_
 
+#include <new>
+
 namespace scheme {
 
 class Vector EXTEND_GC
@@ -105,15 +107,35 @@ inline bool Vector::isValidIndex(size_t index) const
 }
 
 inline Object::Object(size_t n, Object o)
-  : val(reinterpret_cast<intptr_t>(new HeapObject(HeapObject::Vector, reinterpret_cast<intptr_t>(new Vector(n, o)))))
 {
+#ifdef USE_BOEHM_GC
+    const size_t total = sizeof(HeapObject) + sizeof(Vector) + sizeof(Object) * n;
+    auto* raw = static_cast<char*>(GC_MALLOC_IGNORE_OFF_PAGE(total));
+    auto* objs = reinterpret_cast<Object*>(raw + sizeof(HeapObject) + sizeof(Vector));
+    for (size_t i = 0; i < n; i++) {
+        objs[i] = o;
+    }
+    auto* vec = new (raw + sizeof(HeapObject)) Vector(n, objs);
+    auto* ho = new (raw) HeapObject(HeapObject::Vector, reinterpret_cast<intptr_t>(vec));
+    val = reinterpret_cast<intptr_t>(ho);
+#else
+    val = reinterpret_cast<intptr_t>(new HeapObject(HeapObject::Vector, reinterpret_cast<intptr_t>(new Vector(n, o))));
+#endif
 }
 
 
 inline Object Object::makeVector(size_t n, Object* objects)
 {
+#ifdef USE_BOEHM_GC
+    const size_t total = sizeof(HeapObject) + sizeof(Vector);
+    auto* raw = static_cast<char*>(GC_MALLOC_IGNORE_OFF_PAGE(total));
+    auto* vec = new (raw + sizeof(HeapObject)) Vector(n, objects);
+    auto* ho = new (raw) HeapObject(HeapObject::Vector, reinterpret_cast<intptr_t>(vec));
+    return Object(reinterpret_cast<intptr_t>(ho));
+#else
     return Object(reinterpret_cast<intptr_t>(new HeapObject(HeapObject::Vector, reinterpret_cast<intptr_t>
                                                         (new Vector(n, objects)))));
+#endif
 }
 
 inline Object Object::makeVector(Object pair)

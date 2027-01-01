@@ -516,8 +516,17 @@ Object VM::runLoop(Object* code, jmp_buf returnPoint, bool returnTable /* = fals
             const Object n = pop();
             // short cut for Fixnum. Benchmarks tell me this is strongly required.
             if (n.isFixnum() && ac_.isFixnum()) {
+#if defined(__GNUC__) || defined(__clang__)
+                fixedint val = 0;
+                if (!__builtin_add_overflow(n.toFixnum(), ac_.toFixnum(), &val) && Fixnum::canFit(val)) {
+                    ac_ = Object::makeFixnum(val);
+                } else {
+                    ac_ = Arithmetic::add(n, ac_);
+                }
+#else
                 const fixedint val = n.toFixnum() + ac_.toFixnum();
                 ac_ = Bignum::makeInteger(val);
+#endif
             } else {
 
                 const Object v = ac_;
@@ -614,8 +623,17 @@ Object VM::runLoop(Object* code, jmp_buf returnPoint, bool returnTable /* = fals
             const Object n = pop();
             // short cut for Fixnum. Benmarks tell me this is strongly required.
             if (n.isFixnum() && ac_.isFixnum()) {
+#if defined(__GNUC__) || defined(__clang__)
+                fixedint val = 0;
+                if (!__builtin_sub_overflow(n.toFixnum(), ac_.toFixnum(), &val) && Fixnum::canFit(val)) {
+                    ac_ = Object::makeFixnum(val);
+                } else {
+                    ac_ = Arithmetic::sub(n, ac_);
+                }
+#else
                 const fixedint val = n.toFixnum() - ac_.toFixnum();
                 ac_ = Bignum::makeInteger(val);
+#endif
             } else {
                 ac_ = Arithmetic::sub(n, ac_);
                 if (ac_.isFalse()) {
@@ -629,8 +647,17 @@ Object VM::runLoop(Object* code, jmp_buf returnPoint, bool returnTable /* = fals
             const Object n = pop();
             // short cut for Fixnum. Benmarks tell me this is strongly required.
             if (n.isFixnum() && ac_.isFixnum()) {
+#if defined(__GNUC__) || defined(__clang__)
+                fixedint val = 0;
+                if (!__builtin_sub_overflow(n.toFixnum(), ac_.toFixnum(), &val) && Fixnum::canFit(val)) {
+                    ac_ = Object::makeFixnum(val);
+                } else {
+                    ac_ = Arithmetic::sub(n, ac_);
+                }
+#else
                 const fixedint val = n.toFixnum() - ac_.toFixnum();
                 ac_ = Bignum::makeInteger(val);
+#endif
             } else {
                 ac_ = Arithmetic::sub(n, ac_);
             }
@@ -645,8 +672,17 @@ Object VM::runLoop(Object* code, jmp_buf returnPoint, bool returnTable /* = fals
             const Object n = pop();
             // short cut for Fixnum. Benchmarks tell me this is strongly required.
             if (n.isFixnum() && ac_.isFixnum()) {
+#if defined(__GNUC__) || defined(__clang__)
+                fixedint val = 0;
+                if (!__builtin_add_overflow(n.toFixnum(), ac_.toFixnum(), &val) && Fixnum::canFit(val)) {
+                    ac_ = Object::makeFixnum(val);
+                } else {
+                    ac_ = Arithmetic::add(n, ac_);
+                }
+#else
                 const fixedint val = n.toFixnum() + ac_.toFixnum();
                 ac_ = Bignum::makeInteger(val);
+#endif
             } else {
                 ac_ = Arithmetic::add(n, ac_);
                 if (ac_.isFalse()) {

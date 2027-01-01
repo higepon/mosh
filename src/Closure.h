@@ -32,6 +32,8 @@
 #ifndef SCHEME_CLOSURE_H_
 #define SCHEME_CLOSURE_H_
 
+#include <new>
+
 namespace scheme {
 
 class Closure EXTEND_GC
@@ -52,6 +54,30 @@ public:
         ,prev(Object::False)
     {
         freeVariables = Object::makeObjectArrayLocal(freeVariablesNum);
+        for (int i = 0; i < freeVariablesNum; i++) {
+            this->freeVariables[i] = freeVars[freeVariablesNum - i - 1];
+        }
+    }
+
+    Closure(Object* pc,
+            size_t size,
+            int argLength,
+            bool isOptionalArg,
+            const Object* freeVars,
+            int freeVariablesNum,
+            int maxStack,
+            Object sourceInfo,
+            Object* preallocFreeVars)
+        : pc(pc)
+        , size(size)
+        , argLength(argLength)
+        , isOptionalArg(isOptionalArg)
+        , freeVariables(preallocFreeVars)
+        , freeVariablesNum(freeVariablesNum)
+        , maxStack(maxStack)
+        , sourceInfo(sourceInfo)
+        , prev(Object::False)
+    {
         for (int i = 0; i < freeVariablesNum; i++) {
             this->freeVariables[i] = freeVars[freeVariablesNum - i - 1];
         }
@@ -96,6 +122,23 @@ inline Object Object::makeClosure(Object* pc,
                                   int maxStack,
                                   Object sourceInfo)
 {
+#ifdef USE_BOEHM_GC
+    const size_t nfree = freeVariablesNum > 0 ? static_cast<size_t>(freeVariablesNum) : 0;
+    const size_t total = sizeof(HeapObject) + sizeof(Closure) + sizeof(Object) * nfree;
+    auto* raw = static_cast<char*>(GC_MALLOC_IGNORE_OFF_PAGE(total));
+    auto* fvars = reinterpret_cast<Object*>(raw + sizeof(HeapObject) + sizeof(Closure));
+    auto* cl = new (raw + sizeof(HeapObject)) Closure(pc,
+                                                      size,
+                                                      argLength,
+                                                      isOptionalArg,
+                                                      freeVars,
+                                                      freeVariablesNum,
+                                                      maxStack,
+                                                      sourceInfo,
+                                                      fvars);
+    auto* ho = new (raw) HeapObject(HeapObject::Closure, reinterpret_cast<intptr_t>(cl));
+    return Object(reinterpret_cast<intptr_t>(ho));
+#else
     return Object(reinterpret_cast<intptr_t>(new HeapObject(HeapObject::Closure,
                                                         reinterpret_cast<intptr_t>(new Closure(pc,
                                                                                            size,
@@ -105,6 +148,7 @@ inline Object Object::makeClosure(Object* pc,
                                                                                            freeVariablesNum,
                                                                                            maxStack,
                                                                                            sourceInfo)))));
+#endif
 }
 
 inline Object Object::makeClosure(const Closure* closure)
