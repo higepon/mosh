@@ -37,6 +37,8 @@
 #define _XOPEN_SOURCE 700 // for gettimeofday
 #elif defined(__NetBSD__)
 #define _NETBSD_SOURCE 1 // for C++ headers work
+#elif defined(__OpenBSD__)
+#define _BSD_SOURCE 1 // for libc++ asprintf in <locale>
 #elif !defined(_WIN32)
 #define _POSIX_C_SOURCE 200809L // for popen, confstr
 #endif
