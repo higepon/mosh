@@ -89,7 +89,7 @@
 #define NUM_CMP_LOCAL(op, opstring, func)                                                   \
    const Object n = pop();                                                                  \
    if (n.isFixnum() && ac_.isFixnum()) {                                                    \
-       ac_ = Object::makeBool(n.toFixnum() op ac_.toFixnum());                              \
+       ac_ = Object::makeBool(n.val op ac_.val);                                            \
    } else if (n.isFlonum() && ac_.isFlonum()) {                                             \
        ac_ = Object::makeBool(Flonum::func(n.toFlonum(), ac_.toFlonum()));                  \
    } else {                                                                                 \
@@ -101,10 +101,10 @@
        }                                                                                    \
    }
 
-#define NUM_CMP(op, opstring, func, val)                                 \
-   const Object n = val;                                                                    \
+#define NUM_CMP(op, opstring, func, lhs_val)                             \
+   const Object n = lhs_val;                                                                \
    if (n.isFixnum() && ac_.isFixnum()) {                                                    \
-       ac_ = Object::makeBool(n.toFixnum() op ac_.toFixnum());                              \
+       ac_ = Object::makeBool(n.val op ac_.val);                                            \
    } else if (n.isFlonum() && ac_.isFlonum()) {                                             \
        ac_ = Object::makeBool(Flonum::func(n.toFlonum(), ac_.toFlonum()));                  \
    } else {                                                                                 \

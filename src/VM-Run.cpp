@@ -542,7 +542,7 @@ Object VM::runLoop(Object* code, jmp_buf returnPoint, bool returnTable /* = fals
             const Object n = pop();
             // short cut for Fixnum. Benchmarks tell me this is strongly required.
             if (n.isFixnum() && ac_.isFixnum()) {
-                ac_ = Object::makeBool(n.toFixnum() == ac_.toFixnum());
+                ac_ = Object::makeBool(n.val == ac_.val);
             } else {
                 if (n.isNumber() && ac_.isNumber()) {
                     ac_ = Object::makeBool(Arithmetic::eq(n, ac_));
@@ -923,6 +923,20 @@ Object VM::runLoop(Object* code, jmp_buf returnPoint, bool returnTable /* = fals
             const Object i = fetchOperand();
             MOSH_ASSERT(i.isFixnum());
             ac_ = referLocal(i.toFixnum());
+            const Object lhs = pop();
+            if (lhs.isFixnum() && ac_.isFixnum()) {
+                if (lhs.val < ac_.val) {
+                    ac_ = Object::True;
+                    pc_++;
+                } else {
+                    ac_ = Object::False;
+                    const Object skipSize = fetchOperand();
+                    MOSH_ASSERT(skipSize.isFixnum());
+                    skip(skipSize.toFixnum() - 1);
+                }
+                NEXT;
+            }
+            push(lhs);
             NUM_CMP_LOCAL(<, <, lt);
             BRANCH_ON_FALSE;
             NEXT;
@@ -934,7 +948,20 @@ Object VM::runLoop(Object* code, jmp_buf returnPoint, bool returnTable /* = fals
             MOSH_ASSERT(i.isFixnum());
             // we can omit "PUSH" insruction
             ac_ = fetchOperand();
-            NUM_CMP(<=, <=, le, referLocal(i.toFixnum()));
+            const Object lhs = referLocal(i.toFixnum());
+            if (lhs.isFixnum() && ac_.isFixnum()) {
+                if (lhs.val <= ac_.val) {
+                    ac_ = Object::True;
+                    pc_++;
+                } else {
+                    ac_ = Object::False;
+                    const Object skipSize = fetchOperand();
+                    MOSH_ASSERT(skipSize.isFixnum());
+                    skip(skipSize.toFixnum() - 1);
+                }
+                NEXT;
+            }
+            NUM_CMP(<=, <=, le, lhs);
             BRANCH_ON_FALSE;
             NEXT;
         }
@@ -944,7 +971,20 @@ Object VM::runLoop(Object* code, jmp_buf returnPoint, bool returnTable /* = fals
             MOSH_ASSERT(i.isFixnum());
             // we can omit "PUSH" insruction
             ac_ = fetchOperand();
-            NUM_CMP(>=, >=, ge, referLocal(i.toFixnum()));
+            const Object lhs = referLocal(i.toFixnum());
+            if (lhs.isFixnum() && ac_.isFixnum()) {
+                if (lhs.val >= ac_.val) {
+                    ac_ = Object::True;
+                    pc_++;
+                } else {
+                    ac_ = Object::False;
+                    const Object skipSize = fetchOperand();
+                    MOSH_ASSERT(skipSize.isFixnum());
+                    skip(skipSize.toFixnum() - 1);
+                }
+                NEXT;
+            }
+            NUM_CMP(>=, >=, ge, lhs);
             BRANCH_ON_FALSE;
             NEXT;
         }
@@ -955,7 +995,20 @@ Object VM::runLoop(Object* code, jmp_buf returnPoint, bool returnTable /* = fals
             MOSH_ASSERT(i.isFixnum());
             // we can omit "PUSH" insruction
             ac_ = fetchOperand();
-            NUM_CMP(==, =, eq, referLocal(i.toFixnum()));
+            const Object lhs = referLocal(i.toFixnum());
+            if (lhs.isFixnum() && ac_.isFixnum()) {
+                if (lhs.val == ac_.val) {
+                    ac_ = Object::True;
+                    pc_++;
+                } else {
+                    ac_ = Object::False;
+                    const Object skipSize = fetchOperand();
+                    MOSH_ASSERT(skipSize.isFixnum());
+                    skip(skipSize.toFixnum() - 1);
+                }
+                NEXT;
+            }
+            NUM_CMP(==, =, eq, lhs);
             BRANCH_ON_FALSE;
             NEXT;
         }
