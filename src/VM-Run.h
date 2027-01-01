@@ -135,7 +135,9 @@
 }
 #define NEXT1                       \
 {                                   \
-    numValues_ = 1;                 \
+    if (MOSH_UNLIKELY(numValues_ != 1)) { \
+        numValues_ = 1;             \
+    }                               \
     goto *(*pc_++).val;             \
 }
 
