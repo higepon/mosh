@@ -36,6 +36,8 @@
 /* Do nothing */
 #elif defined(__NetBSD__)
 #define _NETBSD_SOURCE 1 // for C++ header work
+#elif defined(__OpenBSD__)
+#define _BSD_SOURCE 1 // for C++ header work
 #else
 #define _XOPEN_SOURCE 700 // for srandom(SUSv4)
 #endif

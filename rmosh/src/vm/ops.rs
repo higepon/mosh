@@ -311,17 +311,10 @@ impl Vm {
                     let start = unsafe { self.sp.offset_from(self.stack.as_ptr()) } - argc;
                     let start: usize = start as usize;
                     let uargc: usize = argc as usize;
+                    let args = &mut self.stack[start..start + uargc];
                     self.cl = self.ac;
-                    // Copy args out of self.stack to avoid aliasing &mut self, using a stack buffer for <= 8 args.
-                    let mut stack_buf = [Object::Unspecified; 8];
-                    let mut heap_buf: Vec<Object>;
-                    let args: &mut [Object] = if uargc <= 8 {
-                        stack_buf[..uargc].copy_from_slice(&self.stack[start..start + uargc]);
-                        &mut stack_buf[..uargc]
-                    } else {
-                        heap_buf = self.stack[start..start + uargc].to_vec();
-                        &mut heap_buf[..]
-                    };
+                    // copying args here because we can't borrow.
+                    let args = &mut args.to_owned()[..];
 
                     // We convert apply call to Op::Call.
                     if procedure.func as usize == procs::apply as usize {
@@ -418,20 +411,18 @@ impl Vm {
                     self.pc = c.restore_code.as_ptr();
                 }
                 Object::Regexp(_) => {
-                    let mut args = [self.ac, self.index(self.sp, argc - 1)];
+                    let mut args = vec![self.ac, self.index(self.sp, argc - 1)];
                     self.pc = self.allocate_return_code(argc);
                     self.ac = rxmatch(self, &mut args)?;
                 }
                 Object::RegMatch(_) => {
-                    let mut buf = [self.ac, Object::Unspecified];
-                    let args: &mut [Object] = if argc == 1 {
-                        buf[1] = self.index(self.sp, argc - 1);
-                        &mut buf[..2]
+                    let mut args = if argc == 1 {
+                        vec![self.ac, self.index(self.sp, argc - 1)]
                     } else {
-                        &mut buf[..1]
+                        vec![self.ac]
                     };
                     self.pc = self.allocate_return_code(argc);
-                    self.ac = reg_match_proxy(self, args)?;
+                    self.ac = reg_match_proxy(self, &mut args)?;
                 }
                 _ => {
                     self.call_assertion_violation_after(
