@@ -199,11 +199,11 @@ impl Vm {
 
     // We have to alocate (return n) code dymaically because recursive calls can happen.
     pub(super) fn allocate_return_code(&mut self, argc: isize) -> *const Object {
-        let entry = self
-            .return_code_cache
-            .entry(argc)
-            .or_insert_with(|| Box::new([Object::Instruction(Op::Return), Object::Fixnum(argc)]));
-        entry.as_ptr()
+        self.dynamic_code_array.push(vec![]);
+        let code = self.dynamic_code_array.last_mut().unwrap();
+        code.push(Object::Instruction(Op::Return));
+        code.push(Object::Fixnum(argc));
+        code.as_ptr()
     }
 
     pub(super) fn allocate_code(&mut self, src: &[Object]) -> *const Object {

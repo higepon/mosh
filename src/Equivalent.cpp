@@ -31,6 +31,8 @@
 
 #if defined(__NetBSD__)
 #define _NETBSD_SOURCE 1 // for C++ header work
+#elif defined(__OpenBSD__)
+#define _BSD_SOURCE 1 // for C++ header work
 #elif !defined(_WIN32) && !defined(MONA)
 #define _XOPEN_SOURCE 700 // for random (SUSv4)
 #endif
