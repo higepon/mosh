@@ -75,55 +75,58 @@ Object FaslReader::get()
 Object FaslReader::getShared(int index)
 {
     Object obj = sharedObjects_->ref(Object::makeFixnum(index), Object::Ignore);
-    MOSH_ASSERT(obj != Object::Ignore);
+    if (obj == Object::Ignore) {
+        throw std::runtime_error("missing shared reference in FASL");
+    }
     return obj;
 }
 
-void FaslReader::linkShared(Object obj, EqHashTable* seen)
+void FaslReader::linkShared(Object root, EqHashTable* seen)
 {
-    if (seen->ref(obj, Object::False).isTrue()) {
-        return;
-    }
-    seen->set(obj, Object::True);
-    if (obj.isPair()) {
-        if (obj.car().isSharedReference()) {
-            int index = obj.car().toSharedReference()->index();
-            obj.car() = getShared(index);
-        } else {
-            linkShared(obj.car(), seen);
+    gc_vector<Object> worklist;
+    worklist.push_back(root);
+    while (!worklist.empty()) {
+        Object obj = worklist.back();
+        worklist.pop_back();
+        if (seen->ref(obj, Object::False).isTrue()) {
+            continue;
         }
-        if (obj.cdr().isSharedReference()) {
-            int index = obj.cdr().toSharedReference()->index();
-            obj.cdr() = getShared(index);
-        } else {
-            linkShared(obj.cdr(), seen);
-        }
-        return;
-    }
-    if (obj.isVector()) {
-        Vector* v = obj.toVector();
-        size_t n = v->length();
-        for (size_t i = 0; i < n; i++) {
-            if (v->ref(i).isSharedReference()) {
-                v->set(i, getShared(v->ref(i).toSharedReference()->index()));
+        seen->set(obj, Object::True);
+        if (obj.isPair()) {
+            if (obj.car().isSharedReference()) {
+                int index = obj.car().toSharedReference()->index();
+                obj.car() = getShared(index);
             } else {
-                linkShared(v->ref(i), seen);
+                worklist.push_back(obj.car());
+            }
+            if (obj.cdr().isSharedReference()) {
+                int index = obj.cdr().toSharedReference()->index();
+                obj.cdr() = getShared(index);
+            } else {
+                worklist.push_back(obj.cdr());
+            }
+        } else if (obj.isVector()) {
+            Vector* v = obj.toVector();
+            size_t n = v->length();
+            for (size_t i = 0; i < n; i++) {
+                if (v->ref(i).isSharedReference()) {
+                    v->set(i, getShared(v->ref(i).toSharedReference()->index()));
+                } else {
+                    worklist.push_back(v->ref(i));
+                }
+            }
+        } else if (obj.isSimpleStruct()) {
+            SimpleStruct* const record = obj.toSimpleStruct();
+            const fixedint length = record->fieldCount();
+            for (fixedint i = 0; i < length; i++) {
+                Object o = record->ref(i);
+                if (o.isSharedReference()) {
+                    record->set(i, getShared(o.toSharedReference()->index()));
+                } else {
+                    worklist.push_back(o);
+                }
             }
         }
-        return;
-    }
-    if (obj.isSimpleStruct()) {
-        SimpleStruct* const record = obj.toSimpleStruct();
-        const fixedint length = record->fieldCount();
-        for (fixedint i = 0; i < length; i++) {
-            Object o = record->ref(i);
-            if (o.isSharedReference()) {
-                record->set(i, getShared(o.toSharedReference()->index()));
-            } else {
-                linkShared(o, seen);
-            }
-        }
-        return;
     }
 }
 

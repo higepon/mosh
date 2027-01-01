@@ -34,6 +34,7 @@
 
 #include "scheme.h"
 #include "Fasl.h"
+#include <stdexcept>
 
 namespace scheme {
 
@@ -48,23 +49,40 @@ private:
     void linkShared(Object obj, EqHashTable* seen);
     Object getShared(int index);
 
+    static constexpr uint32_t MAX_FASL_LEN = 1u << 24;
+
+    uint8_t fetchU8Checked()
+    {
+        const int v = inputPort_->getU8();
+        if (v == EOF) {
+            throw std::runtime_error("unexpected EOF in FASL stream");
+        }
+        return static_cast<uint8_t>(v);
+    }
+
+    static void checkFaslLen(uint32_t len)
+    {
+        if (len > MAX_FASL_LEN) {
+            throw std::runtime_error("FASL container length exceeds limit");
+        }
+    }
+
     // profiler tells that this should be inlined
     uint32_t fetchU32()
     {
-        // TODO: We should check if getU8 returns EOF.
-        const uint8_t a = static_cast<uint8_t>(inputPort_->getU8());
-        const uint8_t b = static_cast<uint8_t>(inputPort_->getU8());
-        const uint8_t c = static_cast<uint8_t>(inputPort_->getU8());
-        const uint8_t d = static_cast<uint8_t>(inputPort_->getU8());
+        const uint32_t a = fetchU8Checked();
+        const uint32_t b = fetchU8Checked();
+        const uint32_t c = fetchU8Checked();
+        const uint32_t d = fetchU8Checked();
         return a | (b << 8) | (c << 16) | (d << 24);
     }
 
     // profiler tells that this should be inlined
     uint16_t fetchU16()
     {
-        const uint8_t a = static_cast<uint8_t>(inputPort_->getU8());
-        const uint8_t b = static_cast<uint8_t>(inputPort_->getU8());
-        return a | (b << 8);
+        const uint16_t a = fetchU8Checked();
+        const uint16_t b = fetchU8Checked();
+        return static_cast<uint16_t>(a | (b << 8));
     }
 
     uint64_t fetchU64()
@@ -106,7 +124,8 @@ private:
         }
         case Fasl::TAG_SYMBOL:
         {
-            uint32_t len = fetchU32();
+            const uint32_t len = fetchU32();
+            checkFaslLen(len);
             ucs4string text;
             text.reserve(len);
             for (uint32_t i = 0; i < len; i++) {
@@ -116,7 +135,8 @@ private:
         }
         case Fasl::TAG_ASCII_SYMBOL:
         {
-            uint32_t len = fetchU32();
+            const uint32_t len = fetchU32();
+            checkFaslLen(len);
             ucs4string text;
             text.reserve(len);
             for (uint32_t i = 0; i < len; i++) {
@@ -273,45 +293,51 @@ private:
             return Object::makeCompnum(real, imag);
         }
         case Fasl::TAG_REGEXP: {
-            uint32_t len = fetchU32();
+            const uint32_t len = fetchU32();
+            checkFaslLen(len);
             ucs4string text;
+            text.reserve(len);
             for (uint32_t i = 0; i < len; i++) {
-                text += (ucs4char)fetchU32();
+                text += static_cast<ucs4char>(fetchU32());
             }
             return Object::makeRegexp(text, false, false);
 
         }
         case Fasl::TAG_PLIST: {
-            const int count = fetchU32();
+            const uint32_t count = fetchU32();
+            checkFaslLen(count);
             Object list = Object::Nil;
-            for (int i = 0; i < count; i++) {
+            for (uint32_t i = 0; i < count; i++) {
                 const Object datum = getDatum();
                 list = Object::cons(datum, list);
             }
             return list;
         }
         case Fasl::TAG_DLIST: {
-            const int count = fetchU32();
+            const uint32_t count = fetchU32();
+            checkFaslLen(count);
             Object list = getDatum();
-            for (int i = 0; i < count; i++) {
+            for (uint32_t i = 0; i < count; i++) {
                 list = Object::cons(getDatum(), list);
             }
             return list;
         }
         case Fasl::TAG_VECTOR: {
-            const int count = fetchU32();
+            const uint32_t count = fetchU32();
+            checkFaslLen(count);
             Object vector = Object::makeVector(count);
             Vector* const v = vector.toVector();
-            for (int i = 0; i < count; i++) {
+            for (uint32_t i = 0; i < count; i++) {
                 v->set(i, getDatum());
             }
             return vector;
         }
         case Fasl::TAG_BVECTOR: {
-            const int count = fetchU32();
-            Object bv = Object::makeByteVector(count);
-            for (int i = 0; i < count; i++) {
-                bv.toByteVector()->u8Set(i, static_cast<uint8_t>(fetchU8()));
+            const uint32_t count = fetchU32();
+            checkFaslLen(count);
+            Object bv = Object::makeByteVector(static_cast<int>(count));
+            for (uint32_t i = 0; i < count; i++) {
+                bv.toByteVector()->u8Set(i, fetchU8Checked());
             }
             return bv;
         }
@@ -326,13 +352,20 @@ private:
         case Fasl::TAG_SIMPLE_STRUCT:
         {
             Object name = getDatum();
-            MOSH_ASSERT(name.isSymbol());
+            if (!name.isSymbol()) {
+                throw std::runtime_error("invalid simple-struct name in FASL");
+            }
 
             Object length = getDatum();
-            MOSH_ASSERT(length.isFixnum());
+            if (!length.isFixnum()) {
+                throw std::runtime_error("invalid simple-struct length in FASL");
+            }
             const fixedint len = length.toFixnum();
+            if (len < 0 || static_cast<uint64_t>(len) > MAX_FASL_LEN) {
+                throw std::runtime_error("simple-struct length out of range in FASL");
+            }
             Object st = Object::makeSimpleStruct(name, static_cast<int>(len));
-            for (int i = 0; i < len; i++) {
+            for (fixedint i = 0; i < len; i++) {
                 st.toSimpleStruct()->set(i, getDatum());
             }
             return st;
@@ -340,11 +373,16 @@ private:
         case Fasl::TAG_EQ_HASH_TABLE:
         {
             Object length = getDatum();
-            MOSH_ASSERT(length.isFixnum());
+            if (!length.isFixnum()) {
+                throw std::runtime_error("invalid eq-hashtable length in FASL");
+            }
             const fixedint len = length.toFixnum();
+            if (len < 0 || static_cast<uint64_t>(len) > MAX_FASL_LEN) {
+                throw std::runtime_error("eq-hashtable length out of range in FASL");
+            }
             const Object ret = Object::makeEqHashTable();
             EqHashTable* const ht = ret.toEqHashTable();
-            for (int i = 0; i < len; i++) {
+            for (fixedint i = 0; i < len; i++) {
                 const Object key = getDatum();
                 const Object value = getDatum();
                 ht->set(key, value);
@@ -353,7 +391,7 @@ private:
         }
         default:
             fprintf(stderr, "tag = %d", octet);
-            MOSH_ASSERT(false);
+            throw std::runtime_error("unknown FASL tag");
         }
 
         MOSH_ASSERT(false);

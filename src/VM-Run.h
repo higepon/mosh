@@ -116,15 +116,22 @@
        }                                                                                    \
    }
 
+#ifndef MOSH_UNLIKELY
+#if defined(__GNUC__) || defined(__clang__)
+#define MOSH_UNLIKELY(x) __builtin_expect(!!(x), 0)
+#else
+#define MOSH_UNLIKELY(x) (x)
+#endif
+#endif
+
 #ifdef USE_DIRECT_THREADED_CODE
 #define SWITCH(val) goto *val;
 
 #define CASE(insn)  LABEL_##insn : //printf("" #insn "\n");fflush(stdout);
+
 #define NEXT                         \
 {                                    \
-    asm volatile(" \t # -- next start");   \
     goto *((*pc_++).val);            \
-    asm volatile(" \t # -- next end");   \
 }
 #define NEXT1                       \
 {                                   \
