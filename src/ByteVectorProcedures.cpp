@@ -424,7 +424,7 @@ Object scheme::bytevectorS32NativeSetDEx(VM* theVM, int argc, const Object* argv
     int32_t value;
     if (v.isFixnum()) {
         fixedint fValue = v.toFixnum();
-        if (!ByteVector::inS32Range(value)) {
+        if (!ByteVector::inS32Range(fValue)) {
             callAssertionViolationAfter(theVM, procedureName, UC("value out of range"), L1(argv[2]));
             return Object::Undef;            
         }
