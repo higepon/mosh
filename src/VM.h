@@ -249,7 +249,7 @@ private:
         Object cl;
         Object* pc;
         long int spOffset;
-        long int fpOffset;
+        Object fpOffset;
     } Registers;
 
     void saveRegisters(Registers* r)
@@ -259,7 +259,7 @@ private:
         r->cl = cl_;
         r->pc = pc_;
         r->spOffset = sp_ - stack_;
-        r->fpOffset = fp_ - stack_;
+        r->fpOffset = fpToOffset();
     }
 
     void restoreRegisters(Registers* r)
@@ -269,7 +269,7 @@ private:
         cl_ = r->cl;
         pc_ = r->pc;
         sp_ = stack_ + r->spOffset;
-        fp_ = stack_ + r->fpOffset;
+        fp_ = offsetToFp(r->fpOffset);
     }
 
     void initializeDynamicCode();
