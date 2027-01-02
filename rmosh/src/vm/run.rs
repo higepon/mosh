@@ -403,7 +403,7 @@ impl Vm {
                 Op::MakeVector => match self.pop() {
                     Object::Fixnum(size) => {
                         let v = vec![self.ac; size as usize];
-                        let v = self.gc.new_vector(&v);
+                        let v = self.gc.new_vector_from_vec(v);
                         self.set_return_value(v);
                     }
                     obj => {
@@ -418,9 +418,9 @@ impl Vm {
                     self.set_return_value(self.ac.is_nil().to_obj());
                 }
                 Op::NumberAdd => {
-                    self.number_add_op();
-                    // TODO: Tentative GC here.
-                    self.mark_and_sweep();
+                    if self.number_add_op() {
+                        self.mark_and_sweep();
+                    }
                 }
                 Op::NumberEqual => {
                     self.number_equal_op();
@@ -813,7 +813,7 @@ impl Vm {
                     self.push_op();
                 }
                 Op::NumberAddPush => {
-                    self.number_add_op();
+                    let _allocated = self.number_add_op();
                     self.push_op();
                 }
                 Op::PushConstant => {

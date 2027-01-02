@@ -119,6 +119,33 @@ impl Vm {
         depth: isize,
         diff: isize,
     ) -> *mut Object {
+        if diff == 0 {
+            return sp;
+        }
+        match depth {
+            0 => return self.dec(sp, diff),
+            1 => {
+                self.index_set(sp, diff, self.index(self.sp, 0));
+                return self.dec(sp, diff);
+            }
+            2 => {
+                let a1 = self.index(self.sp, 1);
+                let a0 = self.index(self.sp, 0);
+                self.index_set(sp, 1 + diff, a1);
+                self.index_set(sp, diff, a0);
+                return self.dec(sp, diff);
+            }
+            3 => {
+                let a2 = self.index(self.sp, 2);
+                let a1 = self.index(self.sp, 1);
+                let a0 = self.index(self.sp, 0);
+                self.index_set(sp, 2 + diff, a2);
+                self.index_set(sp, 1 + diff, a1);
+                self.index_set(sp, diff, a0);
+                return self.dec(sp, diff);
+            }
+            _ => {}
+        }
         let mut i = depth - 1;
         while i >= 0 {
             self.index_set(sp, i + diff, self.index(self.sp, i));

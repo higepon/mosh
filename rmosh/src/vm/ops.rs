@@ -45,23 +45,29 @@ impl Vm {
     }
 
     #[cfg_attr(not(debug_assertions), inline(always))]
-    pub(super) fn number_add_op(&mut self) {
+    pub(super) fn number_add_op(&mut self) -> bool {
         let lhs = self.pop();
         let rhs = self.ac;
         match (lhs, rhs) {
             (Object::Fixnum(a), Object::Fixnum(b)) => match a.checked_add(b) {
-                Some(v) => self.set_return_value(Object::Fixnum(v)),
+                Some(v) => {
+                    self.set_return_value(Object::Fixnum(v));
+                    false
+                }
                 None => {
                     let val = add(&mut self.gc, lhs, rhs);
                     self.set_return_value(val);
+                    true
                 }
             },
             (Object::Flonum(a), Object::Flonum(b)) => {
                 self.set_return_value(Object::Flonum(Flonum::new(a.value() + b.value())));
+                false
             }
             (a, b) => {
                 let val = add(&mut self.gc, a, b);
                 self.set_return_value(val);
+                true
             }
         }
     }
@@ -348,7 +354,7 @@ impl Vm {
                     };
 
                     // We convert apply call to Op::Call.
-                    if procedure.func as usize == procs::apply as usize {
+                    if procedure.func as usize == procs::apply as *const () as usize {
                         if argc == 1 {
                             self.call_assertion_violation_after(
                                 "apply",
@@ -394,7 +400,7 @@ impl Vm {
                                 self.push(args[i as usize]);
                             }
                         }
-                    } else if procedure.func as usize == procs::eval as usize {
+                    } else if procedure.func as usize == procs::eval as *const () as usize {
                         self.pc = self.allocate_return_code(argc);
                         (procedure.func)(self, args)?;
                     } else {
