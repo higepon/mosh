@@ -159,9 +159,14 @@ pub trait Trace {
     fn trace(&self, gc: &mut Gc);
 }
 
+const PAIR_CHUNK_SIZE: usize = 4096;
+
 pub struct Gc {
     next_gc: usize,
     first: Option<NonNull<GcHeader>>,
+    pair_chunks: Vec<Box<[std::mem::MaybeUninit<Pair>; PAIR_CHUNK_SIZE]>>,
+    pair_chunk_idx: usize,
+    free_pairs: Vec<NonNull<Pair>>,
     marked_objects: Vec<NonNull<GcHeader>>,
     pub symbols: HashMap<String, GcRef<Symbol>>,
     current_alloc_size: usize,
@@ -179,6 +184,9 @@ impl Gc {
         Gc {
             next_gc: 1024 * 1024,
             first: None,
+            pair_chunks: Vec::new(),
+            pair_chunk_idx: PAIR_CHUNK_SIZE,
+            free_pairs: Vec::new(),
             marked_objects: Vec::new(),
             symbols: HashMap::new(),
             current_alloc_size: 0,
@@ -186,13 +194,51 @@ impl Gc {
         }
     }
 
+    #[cfg_attr(not(debug_assertions), inline(always))]
+    fn alloc_pair(&mut self, first: Object, second: Object) -> GcRef<Pair> {
+        #[cfg(not(feature = "test_gc_size"))]
+        let popped = self.free_pairs.pop();
+        #[cfg(feature = "test_gc_size")]
+        let popped: Option<NonNull<Pair>> = None;
+        let ptr: *mut Pair = if let Some(p) = popped {
+            p.as_ptr()
+        } else {
+            if self.pair_chunk_idx >= PAIR_CHUNK_SIZE {
+                let layout =
+                    std::alloc::Layout::new::<[std::mem::MaybeUninit<Pair>; PAIR_CHUNK_SIZE]>();
+                let raw = unsafe {
+                    std::alloc::alloc(layout) as *mut [std::mem::MaybeUninit<Pair>; PAIR_CHUNK_SIZE]
+                };
+                if raw.is_null() {
+                    std::alloc::handle_alloc_error(layout);
+                }
+                self.pair_chunks.push(unsafe { Box::from_raw(raw) });
+                self.pair_chunk_idx = 0;
+            }
+            let chunk = self.pair_chunks.last_mut().unwrap();
+            let p = chunk[self.pair_chunk_idx].as_mut_ptr();
+            self.pair_chunk_idx += 1;
+            p
+        };
+        unsafe {
+            ptr.write(Pair::new(first, second));
+            (*ptr).header.next = self.first;
+            self.first = Some(NonNull::new_unchecked(ptr as *mut GcHeader));
+            self.current_alloc_size += std::mem::size_of::<Pair>();
+            GcRef {
+                pointer: NonNull::new_unchecked(ptr),
+            }
+        }
+    }
+
+    #[cfg_attr(not(debug_assertions), inline(always))]
     pub fn cons(&mut self, first: Object, second: Object) -> Object {
-        let pair = self.alloc(Pair::new(first, second));
+        let pair = self.alloc_pair(first, second);
         Object::Pair(pair)
     }
 
     pub fn cons_src(&mut self, first: Object, second: Object, src: Object) -> Object {
-        let mut pair = self.alloc(Pair::new(first, second));
+        let mut pair = self.alloc_pair(first, second);
         pair.src = src;
         Object::Pair(pair)
     }
@@ -318,6 +364,14 @@ impl Gc {
     pub fn new_vector(&mut self, data: &Vec<Object>) -> Object {
         let v = self.alloc(Vector::new(data));
         Object::Vector(v)
+    }
+
+    #[cfg_attr(not(debug_assertions), inline(always))]
+    pub fn new_vector_from_vec(&mut self, data: Vec<Object>) -> Object {
+        Object::Vector(self.alloc(Vector {
+            header: GcHeader::new(ObjectType::Vector),
+            data,
+        }))
     }
 
     pub fn new_bytevector_u8(&mut self, values: &Vec<u8>) -> Object {
@@ -1073,12 +1127,19 @@ impl Gc {
             object_ptr as *mut GcHeader, object_type, free_size
         );
         self.current_alloc_size -= free_size;
-        unsafe { drop(Box::from_raw(object_ptr)) }
+        if object_type == ObjectType::Pair {
+            let x = (object_ptr as *mut GcHeader) as *mut Pair;
+            unsafe {
+                self.free_pairs.push(NonNull::new_unchecked(x));
+            }
+        } else {
+            unsafe { drop(Box::from_raw(object_ptr)) }
+        }
     }
 
     #[cfg(not(feature = "test_gc_size"))]
-    #[inline(always)]
-    fn free(&self, object_ptr: *mut GcHeader) {
+    #[cfg_attr(not(debug_assertions), inline(always))]
+    fn free(&mut self, object_ptr: *mut GcHeader) {
         match unsafe { (*object_ptr).obj_type } {
             ObjectType::Socket => {
                 let x: *mut Socket = unsafe { mem::transmute(object_ptr) };
@@ -1263,7 +1324,7 @@ impl Gc {
             ObjectType::Pair => {
                 let x: *mut Pair = unsafe { mem::transmute(object_ptr) };
                 unsafe {
-                    drop(Box::from_raw(x));
+                    self.free_pairs.push(NonNull::new_unchecked(x));
                 }
             }
             ObjectType::Procedure => {
@@ -1364,6 +1425,29 @@ impl Gc {
         let mut stayed = 0;
         let mut _freed = 0;
         let mut previous: Option<NonNull<GcHeader>> = None;
+        if !self.show_stats {
+            let mut previous: Option<NonNull<GcHeader>> = None;
+            let mut current = self.first;
+            while let Some(mut object) = current {
+                unsafe {
+                    let object_ref = object.as_mut();
+                    if object_ref.marked {
+                        object_ref.marked = false;
+                        previous = Some(object);
+                        current = object_ref.next;
+                    } else {
+                        current = object_ref.next;
+                        if let Some(mut prev) = previous {
+                            prev.as_mut().next = current;
+                        } else {
+                            self.first = current;
+                        }
+                        self.free(object_ref);
+                    }
+                }
+            }
+            return;
+        }
         let mut current: Option<NonNull<GcHeader>> = self.first;
         let mut counter_map: HashMap<ObjectType, usize> = HashMap::new();
         let mut freed_map: HashMap<ObjectType, usize> = HashMap::new();

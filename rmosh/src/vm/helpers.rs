@@ -9,7 +9,7 @@ use crate::{
 use super::STACK_SIZE;
 
 impl Vm {
-    #[inline(always)]
+    #[cfg_attr(not(debug_assertions), inline(always))]
     pub(super) fn return_n(&mut self, n: isize) {
         #[cfg(feature = "debug_log_vm")]
         println!("  return {}", n);
@@ -36,7 +36,7 @@ impl Vm {
         self.sp = self.dec(sp, 4);
     }
 
-    #[inline(always)]
+    #[cfg_attr(not(debug_assertions), inline(always))]
     pub(super) fn stack_to_pair(&mut self, n: isize) -> Object {
         let mut args = Object::Nil;
         for i in 0..n {
@@ -45,27 +45,27 @@ impl Vm {
         args
     }
 
-    #[inline(always)]
+    #[cfg_attr(not(debug_assertions), inline(always))]
     pub(super) fn bool_operand(&mut self) -> bool {
         self.operand().to_bool()
     }
 
-    #[inline(always)]
+    #[cfg_attr(not(debug_assertions), inline(always))]
     pub(super) fn isize_operand(&mut self) -> isize {
         self.operand().to_isize()
     }
 
-    #[inline(always)]
+    #[cfg_attr(not(debug_assertions), inline(always))]
     pub(super) fn symbol_operand(&mut self) -> GcRef<Symbol> {
         self.operand().to_symbol()
     }
 
-    #[inline(always)]
+    #[cfg_attr(not(debug_assertions), inline(always))]
     pub(super) fn usize_operand(&mut self) -> usize {
         self.operand().to_isize() as usize
     }
 
-    #[inline(always)]
+    #[cfg_attr(not(debug_assertions), inline(always))]
     pub(super) fn make_frame(&mut self, next_pc: *const Object) {
         self.push(Object::ProgramCounter(next_pc));
         self.push(self.dc);
@@ -73,44 +73,46 @@ impl Vm {
         self.push(Object::ObjectPointer(self.fp));
     }
 
-    #[inline(always)]
+    #[cfg_attr(not(debug_assertions), inline(always))]
     pub(super) fn pop(&mut self) -> Object {
-        if self.stack_len() == 0 {
+        #[cfg(debug_assertions)]
+        if self.sp <= self.stack.as_ptr() as *mut Object {
             bug!("Stack underflow")
         }
         unsafe {
-            self.sp = self.dec(self.sp, 1);
+            self.sp = self.sp.sub(1);
             *self.sp
         }
     }
 
-    #[inline(always)]
+    #[cfg_attr(not(debug_assertions), inline(always))]
     pub(super) fn push(&mut self, value: Object) {
+        #[cfg(debug_assertions)]
         if self.stack_len() >= STACK_SIZE {
             bug!("Stack overflow")
         }
         unsafe {
             *self.sp = value;
-            self.sp = self.inc(self.sp, 1);
+            self.sp = self.sp.add(1);
         }
     }
 
-    #[inline(always)]
+    #[cfg_attr(not(debug_assertions), inline(always))]
     pub(super) fn index(&self, sp: *mut Object, n: isize) -> Object {
         unsafe { *self.dec(sp, n + 1) }
     }
 
-    #[inline(always)]
+    #[cfg_attr(not(debug_assertions), inline(always))]
     pub(super) fn index_set(&mut self, sp: *mut Object, n: isize, obj: Object) {
         unsafe { *self.dec(sp, n + 1) = obj }
     }
 
-    #[inline(always)]
+    #[cfg_attr(not(debug_assertions), inline(always))]
     pub(super) fn stack_len(&self) -> usize {
         unsafe { self.sp.offset_from(self.stack.as_ptr()) as usize }
     }
 
-    #[inline(always)]
+    #[cfg_attr(not(debug_assertions), inline(always))]
     pub(super) fn shift_args_to_bottom(
         &mut self,
         sp: *mut Object,
@@ -125,7 +127,7 @@ impl Vm {
         self.dec(sp, diff)
     }
 
-    #[inline(always)]
+    #[cfg_attr(not(debug_assertions), inline(always))]
     pub(super) fn unshift_args(&mut self, sp: *mut Object, diff: isize) -> *mut Object {
         for i in 0..diff {
             self.index_set(self.inc(sp, diff - i), 0, self.index(sp, 1));
@@ -133,23 +135,23 @@ impl Vm {
         self.inc(sp, diff)
     }
 
-    #[inline(always)]
+    #[cfg_attr(not(debug_assertions), inline(always))]
     pub(super) fn set_return_value(&mut self, obj: Object) {
         self.ac = obj;
         self.num_values = 1;
     }
 
-    #[inline(always)]
+    #[cfg_attr(not(debug_assertions), inline(always))]
     pub(super) fn refer_local(&mut self, n: isize) -> Object {
         unsafe { *self.fp.offset(n) }
     }
 
-    #[inline(always)]
+    #[cfg_attr(not(debug_assertions), inline(always))]
     pub(super) fn jump(&self, pc: *const Object, offset: isize) -> *const Object {
         unsafe { pc.offset(offset) }
     }
 
-    #[inline(always)]
+    #[cfg_attr(not(debug_assertions), inline(always))]
     pub(super) fn operand(&mut self) -> Object {
         let obj = unsafe { *self.pc };
         let next_pc = self.jump(self.pc, 1);
@@ -158,12 +160,12 @@ impl Vm {
         obj
     }
 
-    #[inline(always)]
+    #[cfg_attr(not(debug_assertions), inline(always))]
     pub(super) fn inc(&self, pointer: *mut Object, offset: isize) -> *mut Object {
         unsafe { pointer.offset(offset) }
     }
 
-    #[inline(always)]
+    #[cfg_attr(not(debug_assertions), inline(always))]
     pub(super) fn dec(&self, pointer: *mut Object, offset: isize) -> *mut Object {
         unsafe { pointer.offset(-offset) }
     }

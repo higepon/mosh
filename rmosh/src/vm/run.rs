@@ -4,7 +4,7 @@ use crate::{
     bug,
     equal::Equal,
     error::SchemeError,
-    numbers::{div, eqv, ge, gt, le, lt, mul, ObjectExt},
+    numbers::ObjectExt,
     objects::{Closure, Continuation, ContinuationStack, Object, Pair, Vox},
     op::Op,
     ports::TextInputPort,
@@ -103,6 +103,9 @@ impl Vm {
             // Load the base library.
             self.load_compiler()?;
             self.is_initialized = true;
+        } else if let Object::Closure(mut dc) = self.dc {
+            dc.ops = ops;
+            dc.ops_len = ops_len;
         }
         // Run the program.
         let ret = self.run_ops(ops);
@@ -420,75 +423,25 @@ impl Vm {
                     self.mark_and_sweep();
                 }
                 Op::NumberEqual => {
-                    let op_result = eqv(self.pop(), self.ac);
-                    self.set_return_value(op_result.to_obj());
+                    self.number_equal_op();
                 }
                 Op::NumberGe => {
-                    let lhs = self.pop();
-                    let rhs = self.ac;
-                    if lhs.is_number() && rhs.is_number() {
-                        let op_result = ge(lhs, rhs);
-                        self.set_return_value(op_result.to_obj());
-                    } else {
-                        let err_args = self.gc.listn(&[lhs, rhs]);
-                        self.arg_err(">=", "numbers", err_args)?;
-                    }
+                    self.number_ge_op()?;
                 }
                 Op::NumberGt => {
-                    let lhs = self.pop();
-                    let rhs = self.ac;
-                    if lhs.is_number() && rhs.is_number() {
-                        let op_result = gt(lhs, rhs);
-                        self.set_return_value(op_result.to_obj());
-                    } else {
-                        let err_args = self.gc.listn(&[lhs, rhs]);
-                        self.arg_err(">", "numbers", err_args)?;
-                    }
+                    self.number_gt_op()?;
                 }
                 Op::NumberLe => {
-                    let lhs = self.pop();
-                    let rhs = self.ac;
-                    if lhs.is_number() && rhs.is_number() {
-                        let op_result = le(lhs, rhs);
-                        self.set_return_value(op_result.to_obj());
-                    } else {
-                        let err_args = self.gc.listn(&[lhs, rhs]);
-                        self.arg_err("<=", "numbers", err_args)?;
-                    }
+                    self.number_le_op()?;
                 }
                 Op::NumberLt => {
-                    let lhs = self.pop();
-                    let rhs = self.ac;
-                    if lhs.is_number() && rhs.is_number() {
-                        let op_result = lt(lhs, rhs);
-                        self.set_return_value(op_result.to_obj());
-                    } else {
-                        let err_args = self.gc.listn(&[lhs, rhs]);
-                        self.arg_err("<", "numbers", err_args)?;
-                    }
+                    self.number_lt_op()?;
                 }
                 Op::NumberMul => {
-                    let lhs = self.pop();
-                    let rhs = self.ac;
-                    let op_result = mul(&mut self.gc, lhs, rhs);
-                    self.set_return_value(op_result);
+                    self.number_mul_op();
                 }
                 Op::NumberDiv => {
-                    let n = self.pop();
-                    let d = self.ac;
-                    match div(&mut self.gc, n, d) {
-                        Ok(result) => self.set_return_value(result),
-
-                        Err(SchemeError::Div0) => {
-                            let irritants = self.gc.list2(n, d);
-                            self.call_assertion_violation_after(
-                                "/",
-                                "divsion by zero",
-                                &[irritants],
-                            )?;
-                        }
-                        _ => bug!("Unknown error"),
-                    }
+                    self.number_div_op()?;
                 }
                 Op::NumberSub => {
                     self.number_sub_op();
@@ -914,18 +867,10 @@ impl Vm {
                     self.constant_op();
                 }
                 Op::ReferLocalPushConstantBranchNotLe => {
-                    let n = self.isize_operand();
-                    self.refer_local_op(n);
-                    self.push_op();
-                    self.constant_op();
-                    self.branch_not_le_op();
+                    self.refer_local_push_constant_branch_not_le_op();
                 }
                 Op::ReferLocalPushConstantBranchNotGe => {
-                    let n = self.isize_operand();
-                    self.refer_local_op(n);
-                    self.push_op();
-                    self.constant_op();
-                    self.branch_not_ge_op();
+                    self.refer_local_push_constant_branch_not_ge_op();
                 }
                 Op::ReferLocalPushConstantBranchNotNumberEqual => todo!(),
                 Op::ReferLocalBranchNotNull => {
@@ -935,9 +880,7 @@ impl Vm {
                     self.branch_not_null_op(skip_offset);
                 }
                 Op::ReferLocalBranchNotLt => {
-                    let n = self.isize_operand();
-                    self.refer_local_op(n);
-                    self.branch_not_lt_op();
+                    self.refer_local_branch_not_lt_op();
                 }
                 Op::ReferFreeCall => {
                     let n = self.usize_operand();
@@ -989,7 +932,7 @@ impl Vm {
                         }
                         v[0] = arg;
                     }
-                    let vec = self.gc.new_vector(&v);
+                    let vec = self.gc.new_vector_from_vec(v);
                     self.set_return_value(vec);
                 }
                 Op::SimpleStructRef => match (self.pop(), self.ac) {

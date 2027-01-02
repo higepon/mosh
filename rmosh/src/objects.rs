@@ -1888,10 +1888,15 @@ impl DerefMut for SString {
 pub struct Symbol {
     pub header: GcHeader,
     pub string: String,
+    pub global_value: Option<Object>,
 }
 
 impl Trace for Symbol {
-    fn trace(&self, _gc: &mut Gc) {}
+    fn trace(&self, gc: &mut Gc) {
+        if let Some(v) = self.global_value {
+            gc.mark_object(v);
+        }
+    }
 }
 
 impl Symbol {
@@ -1899,6 +1904,7 @@ impl Symbol {
         Symbol {
             header: GcHeader::new(ObjectType::Symbol),
             string,
+            global_value: None,
         }
     }
 }
