@@ -1,3 +1,4 @@
+use crate::numbers::Flonum;
 use crate::{
     bug,
     error::SchemeError,
@@ -10,19 +11,40 @@ use crate::{
 
 use super::Vm;
 
+struct SyncReturnCodes([[Object; 2]; 16]);
+unsafe impl Sync for SyncReturnCodes {}
+static RETURN_CODES: SyncReturnCodes = SyncReturnCodes([
+    [Object::Instruction(Op::Return), Object::Fixnum(0)],
+    [Object::Instruction(Op::Return), Object::Fixnum(1)],
+    [Object::Instruction(Op::Return), Object::Fixnum(2)],
+    [Object::Instruction(Op::Return), Object::Fixnum(3)],
+    [Object::Instruction(Op::Return), Object::Fixnum(4)],
+    [Object::Instruction(Op::Return), Object::Fixnum(5)],
+    [Object::Instruction(Op::Return), Object::Fixnum(6)],
+    [Object::Instruction(Op::Return), Object::Fixnum(7)],
+    [Object::Instruction(Op::Return), Object::Fixnum(8)],
+    [Object::Instruction(Op::Return), Object::Fixnum(9)],
+    [Object::Instruction(Op::Return), Object::Fixnum(10)],
+    [Object::Instruction(Op::Return), Object::Fixnum(11)],
+    [Object::Instruction(Op::Return), Object::Fixnum(12)],
+    [Object::Instruction(Op::Return), Object::Fixnum(13)],
+    [Object::Instruction(Op::Return), Object::Fixnum(14)],
+    [Object::Instruction(Op::Return), Object::Fixnum(15)],
+]);
+
 impl Vm {
-    #[inline(always)]
+    #[cfg_attr(not(debug_assertions), inline(always))]
     pub(super) fn push_op(&mut self) {
         self.push(self.ac);
     }
 
-    #[inline(always)]
+    #[cfg_attr(not(debug_assertions), inline(always))]
     pub(super) fn constant_op(&mut self) {
         let v = self.operand();
         self.set_return_value(v);
     }
 
-    #[inline(always)]
+    #[cfg_attr(not(debug_assertions), inline(always))]
     pub(super) fn number_add_op(&mut self) {
         let lhs = self.pop();
         let rhs = self.ac;
@@ -34,6 +56,9 @@ impl Vm {
                     self.set_return_value(val);
                 }
             },
+            (Object::Flonum(a), Object::Flonum(b)) => {
+                self.set_return_value(Object::Flonum(Flonum::new(a.value() + b.value())));
+            }
             (a, b) => {
                 let val = add(&mut self.gc, a, b);
                 self.set_return_value(val);
@@ -41,12 +66,12 @@ impl Vm {
         }
     }
 
-    #[inline(always)]
+    #[cfg_attr(not(debug_assertions), inline(always))]
     pub(super) fn enter_op(&mut self, n: isize) {
         self.fp = self.dec(self.sp, n);
     }
 
-    #[inline(always)]
+    #[cfg_attr(not(debug_assertions), inline(always))]
     pub(super) fn branch_not_null_op(&mut self, skip_offset: isize) {
         if self.ac.is_nil() {
             self.set_return_value(Object::True);
@@ -56,13 +81,13 @@ impl Vm {
         }
     }
 
-    #[inline(always)]
+    #[cfg_attr(not(debug_assertions), inline(always))]
     pub(super) fn refer_free_op(&mut self, n: usize) {
         let val = self.dc.to_closure().refer_free(n);
         self.set_return_value(val);
     }
 
-    #[inline(always)]
+    #[cfg_attr(not(debug_assertions), inline(always))]
     pub(super) fn car_op(&mut self) -> Result<Object, SchemeError> {
         match self.ac {
             Object::Pair(pair) => {
@@ -224,16 +249,15 @@ impl Vm {
         self.raise_after2("raise-lexical-violation-read-error", who, message)
     }
 
-    #[inline(always)]
+    #[cfg_attr(not(debug_assertions), inline(always))]
     pub(super) fn refer_local_op(&mut self, n: isize) {
         let obj = self.refer_local(n);
         self.set_return_value(obj);
     }
 
-    #[inline(always)]
     pub(super) fn refer_global_op(&mut self, symbol: GcRef<Symbol>) -> Result<Object, SchemeError> {
-        match self.globals.get(&symbol) {
-            Some(&value) => {
+        match symbol.global_value {
+            Some(value) => {
                 self.set_return_value(value);
             }
             None => {
@@ -247,7 +271,7 @@ impl Vm {
         Ok(Object::Unspecified)
     }
 
-    #[inline(always)]
+    #[cfg_attr(not(debug_assertions), inline(always))]
     pub(super) fn cdr_op(&mut self) -> Result<Object, SchemeError> {
         match self.ac {
             Object::Pair(pair) => {
@@ -262,7 +286,7 @@ impl Vm {
     }
 
     #[allow(clippy::mut_range_bound)]
-    #[inline(always)]
+    #[cfg_attr(not(debug_assertions), inline(always))]
     pub(super) fn call_op(&mut self, argc: isize) -> Result<Object, SchemeError> {
         let mut argc = argc;
         'call: loop {
@@ -295,6 +319,19 @@ impl Vm {
                             )?;
                         }
                     } else if argc == closure.argc {
+                        #[cfg(all(feature = "nanbox", target_arch = "x86_64", unix))]
+                        if closure.free_vars.is_empty() {
+                            let start = (unsafe { self.sp.offset_from(self.stack.as_ptr()) } - argc)
+                                as usize;
+                            let args = &self.stack[start..start + argc as usize];
+                            if let Some(res) =
+                                crate::nanbox_lower::try_run_closure_jit(self.ac, &closure, args)
+                            {
+                                self.set_return_value(res);
+                                self.pc = self.allocate_return_code(argc);
+                                break 'call;
+                            }
+                        }
                         self.fp = self.dec(self.sp, argc);
                     } else {
                         self.call_assertion_violation_after(
@@ -308,13 +345,19 @@ impl Vm {
                     }
                 }
                 Object::Procedure(procedure) => {
-                    let start = unsafe { self.sp.offset_from(self.stack.as_ptr()) } - argc;
-                    let start: usize = start as usize;
+                    let start =
+                        (unsafe { self.sp.offset_from(self.stack.as_ptr()) } - argc) as usize;
                     let uargc: usize = argc as usize;
-                    let args = &mut self.stack[start..start + uargc];
                     self.cl = self.ac;
-                    // copying args here because we can't borrow.
-                    let args = &mut args.to_owned()[..];
+                    let mut stack_buf = [Object::Unspecified; 8];
+                    let mut heap_buf: Vec<Object>;
+                    let args: &mut [Object] = if uargc <= 8 {
+                        stack_buf[..uargc].copy_from_slice(&self.stack[start..start + uargc]);
+                        &mut stack_buf[..uargc]
+                    } else {
+                        heap_buf = self.stack[start..start + uargc].to_owned();
+                        &mut heap_buf[..]
+                    };
 
                     // We convert apply call to Op::Call.
                     if procedure.func as usize == procs::apply as usize {
@@ -368,7 +411,11 @@ impl Vm {
                         (procedure.func)(self, args)?;
                     } else {
                         self.cl = self.ac;
-                        self.pc = self.allocate_return_code(argc);
+                        self.pc = if (0..16).contains(&argc) {
+                            RETURN_CODES.0[argc as usize].as_ptr()
+                        } else {
+                            self.allocate_return_code(argc)
+                        };
                         /*
                         // debug
                         let free_vars = default_free_vars(&mut self.gc);
@@ -437,20 +484,38 @@ impl Vm {
         Ok(Object::Unspecified)
     }
 
-    #[inline(always)]
+    #[cfg_attr(not(debug_assertions), inline(always))]
     pub(super) fn define_global_op(&mut self, symbol: GcRef<Symbol>) {
+        {
+            let mut sym = symbol;
+            sym.global_value = Some(self.ac);
+        }
         self.globals.insert(symbol, self.ac);
     }
 
-    #[inline(always)]
+    #[cfg_attr(not(debug_assertions), inline(always))]
     pub(super) fn number_sub_op(&mut self) {
         let lhs = self.pop();
         let rhs = self.ac;
-        let result = sub(&mut self.gc, lhs, rhs);
-        self.set_return_value(result);
+        match (lhs, rhs) {
+            (Object::Fixnum(a), Object::Fixnum(b)) => match a.checked_sub(b) {
+                Some(v) => self.set_return_value(Object::Fixnum(v)),
+                None => {
+                    let result = sub(&mut self.gc, lhs, rhs);
+                    self.set_return_value(result);
+                }
+            },
+            (Object::Flonum(a), Object::Flonum(b)) => {
+                self.set_return_value(Object::Flonum(Flonum::new(a.value() - b.value())));
+            }
+            _ => {
+                let result = sub(&mut self.gc, lhs, rhs);
+                self.set_return_value(result);
+            }
+        }
     }
 
-    #[inline(always)]
+    #[cfg_attr(not(debug_assertions), inline(always))]
     pub(super) fn frame_op(&mut self) {
         // Call frame in stack.
         // ======================
@@ -469,7 +534,7 @@ impl Vm {
         self.make_frame(next_pc);
     }
 
-    #[inline(always)]
+    #[cfg_attr(not(debug_assertions), inline(always))]
     pub(super) fn closure_op(&mut self) {
         let size = self.usize_operand();
         let arg_len = self.isize_operand();
@@ -498,67 +563,82 @@ impl Vm {
         self.pc = self.jump(self.pc, size as isize - 6);
     }
 
-    #[inline(always)]
+    #[cfg_attr(not(debug_assertions), inline(always))]
     pub(super) fn branch_not_eq_op(&mut self) {
         let skip_offset = self.isize_operand();
-        let op_result = eqv(self.pop(), self.ac);
+        let lhs = self.pop();
+        let rhs = self.ac;
+        let op_result = match (lhs, rhs) {
+            (Object::Fixnum(a), Object::Fixnum(b)) => a == b,
+            (Object::Flonum(a), Object::Flonum(b)) => a.value() == b.value(),
+            _ => eqv(lhs, rhs),
+        };
         self.set_return_value(op_result.to_obj());
-        if op_result {
-            // go to then.
-        } else {
-            // Branch and jump to else.
+        if !op_result {
             self.pc = self.jump(self.pc, skip_offset - 1);
         }
     }
 
-    #[inline(always)]
+    #[cfg_attr(not(debug_assertions), inline(always))]
     pub(super) fn branch_not_gt_op(&mut self) {
         let skip_offset = self.isize_operand();
-        let op_result = gt(self.pop(), self.ac);
+        let lhs = self.pop();
+        let rhs = self.ac;
+        let op_result = match (lhs, rhs) {
+            (Object::Fixnum(a), Object::Fixnum(b)) => a > b,
+            (Object::Flonum(a), Object::Flonum(b)) => a.value() > b.value(),
+            _ => gt(lhs, rhs),
+        };
         self.set_return_value(op_result.to_obj());
-        if op_result {
-            // go to then.
-        } else {
-            // Branch and jump to else.
+        if !op_result {
             self.pc = self.jump(self.pc, skip_offset - 1);
         }
     }
 
-    #[inline(always)]
+    #[cfg_attr(not(debug_assertions), inline(always))]
     pub(super) fn branch_not_lt_op(&mut self) {
         let skip_offset = self.isize_operand();
-        let op_result = lt(self.pop(), self.ac);
+        let lhs = self.pop();
+        let rhs = self.ac;
+        let op_result = match (lhs, rhs) {
+            (Object::Fixnum(a), Object::Fixnum(b)) => a < b,
+            (Object::Flonum(a), Object::Flonum(b)) => a.value() < b.value(),
+            _ => lt(lhs, rhs),
+        };
         self.set_return_value(op_result.to_obj());
-        if op_result {
-            // go to then.
-        } else {
-            // Branch and jump to else.
+        if !op_result {
             self.pc = self.jump(self.pc, skip_offset - 1);
         }
     }
 
-    #[inline(always)]
+    #[cfg_attr(not(debug_assertions), inline(always))]
     pub(super) fn branch_not_ge_op(&mut self) {
         let skip_offset = self.isize_operand();
-        let op_result = ge(self.pop(), self.ac);
+        let lhs = self.pop();
+        let rhs = self.ac;
+        let op_result = match (lhs, rhs) {
+            (Object::Fixnum(a), Object::Fixnum(b)) => a >= b,
+            (Object::Flonum(a), Object::Flonum(b)) => a.value() >= b.value(),
+            _ => ge(lhs, rhs),
+        };
         self.set_return_value(op_result.to_obj());
-        if op_result {
-            // go to then.
-        } else {
-            // Branch and jump to else.
+        if !op_result {
             self.pc = self.jump(self.pc, skip_offset - 1);
         }
     }
 
-    #[inline(always)]
+    #[cfg_attr(not(debug_assertions), inline(always))]
     pub(super) fn branch_not_le_op(&mut self) {
         let skip_offset = self.isize_operand();
-        let op_result = le(self.pop(), self.ac);
+        let lhs = self.pop();
+        let rhs = self.ac;
+        let op_result = match (lhs, rhs) {
+            (Object::Fixnum(a), Object::Fixnum(b)) => a <= b,
+            (Object::Flonum(a), Object::Flonum(b)) => a.value() <= b.value(),
+            _ => le(lhs, rhs),
+        };
         self.set_return_value(op_result.to_obj());
-        if op_result {
-            // go to then.
-        } else {
-            // Branch and jump to else.
+        if !op_result {
             self.pc = self.jump(self.pc, skip_offset - 1);
         }
     }

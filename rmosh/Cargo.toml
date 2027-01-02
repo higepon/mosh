@@ -13,6 +13,7 @@ repository = "https://github.com/higepon/mosh/tree/master/rmosh"
 test_gc_size = []
 debug_log_vm = []
 debug_log_gc = []
+nanbox = []
 
 [build-dependencies]
 lalrpop = "0.19.7"
@@ -36,3 +37,7 @@ clap = { version = "4.0", features = ["derive"] }
 byteorder = "1"
 once_cell = "1.5.2"
 chrono = "0.4.24"
+[profile.release]
+lto = "thin"
+codegen-units = 1
+panic = "abort"

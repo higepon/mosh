@@ -5,6 +5,12 @@ pub mod fasl;
 pub mod gc;
 pub mod lexer;
 pub mod lexer_iter;
+#[cfg(feature = "nanbox")]
+pub mod nanbox;
+#[cfg(all(feature = "nanbox", target_arch = "x86_64", unix))]
+pub mod nanbox_jit;
+#[cfg(all(feature = "nanbox", target_arch = "x86_64", unix))]
+pub mod nanbox_lower;
 pub mod number_lexer;
 pub mod number_lexer_iter;
 pub mod numbers;
