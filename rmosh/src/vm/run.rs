@@ -5,7 +5,7 @@ use crate::{
     bug,
     equal::Equal,
     error::SchemeError,
-    numbers::{div, eqv, ge, gt, le, lt, mul, ObjectExt},
+    numbers::ObjectExt,
     objects::{Closure, Continuation, ContinuationStack, Object, Pair, Vox},
     op::Op,
     ports::TextInputPort,
@@ -104,6 +104,9 @@ impl Vm {
             // Load the base library.
             self.load_compiler()?;
             self.is_initialized = true;
+        } else if let Object::Closure(mut dc) = self.dc {
+            dc.ops = ops;
+            dc.ops_len = ops_len;
         }
         // Run the program.
         let ret = self.run_ops(ops);

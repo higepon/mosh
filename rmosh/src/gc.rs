@@ -369,6 +369,14 @@ impl Gc {
         }))
     }
 
+    #[cfg_attr(not(debug_assertions), inline(always))]
+    pub fn new_vector_from_vec(&mut self, data: Vec<Object>) -> Object {
+        Object::Vector(self.alloc(Vector {
+            header: GcHeader::new(ObjectType::Vector),
+            data,
+        }))
+    }
+
     pub fn new_bytevector_u8(&mut self, values: &Vec<u8>) -> Object {
         let bv = self.alloc(Bytevector::new(values));
         Object::Bytevector(bv)
@@ -1418,6 +1426,29 @@ impl Gc {
         let mut stayed = 0;
         let mut _freed = 0;
         let mut previous: Option<NonNull<GcHeader>> = None;
+        if !self.show_stats {
+            let mut previous: Option<NonNull<GcHeader>> = None;
+            let mut current = self.first;
+            while let Some(mut object) = current {
+                unsafe {
+                    let object_ref = object.as_mut();
+                    if object_ref.marked {
+                        object_ref.marked = false;
+                        previous = Some(object);
+                        current = object_ref.next;
+                    } else {
+                        current = object_ref.next;
+                        if let Some(mut prev) = previous {
+                            prev.as_mut().next = current;
+                        } else {
+                            self.first = current;
+                        }
+                        self.free(object_ref);
+                    }
+                }
+            }
+            return;
+        }
         let mut current: Option<NonNull<GcHeader>> = self.first;
         let mut counter_map: HashMap<ObjectType, usize> = HashMap::new();
         let mut freed_map: HashMap<ObjectType, usize> = HashMap::new();
