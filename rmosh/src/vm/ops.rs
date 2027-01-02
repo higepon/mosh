@@ -1,4 +1,4 @@
-use crate::numbers::Flonum;
+use crate::numbers::{div, mul, Flonum};
 use crate::{
     bug,
     error::SchemeError,
@@ -255,6 +255,7 @@ impl Vm {
         self.set_return_value(obj);
     }
 
+    #[cfg_attr(not(debug_assertions), inline(always))]
     pub(super) fn refer_global_op(&mut self, symbol: GcRef<Symbol>) -> Result<Object, SchemeError> {
         match symbol.global_value {
             Some(value) => {
@@ -486,10 +487,8 @@ impl Vm {
 
     #[cfg_attr(not(debug_assertions), inline(always))]
     pub(super) fn define_global_op(&mut self, symbol: GcRef<Symbol>) {
-        {
-            let mut sym = symbol;
-            sym.global_value = Some(self.ac);
-        }
+        let mut sym = symbol;
+        sym.global_value = Some(self.ac);
         self.globals.insert(symbol, self.ac);
     }
 
@@ -636,6 +635,203 @@ impl Vm {
             (Object::Fixnum(a), Object::Fixnum(b)) => a <= b,
             (Object::Flonum(a), Object::Flonum(b)) => a.value() <= b.value(),
             _ => le(lhs, rhs),
+        };
+        self.set_return_value(op_result.to_obj());
+        if !op_result {
+            self.pc = self.jump(self.pc, skip_offset - 1);
+        }
+    }
+
+    #[cfg_attr(not(debug_assertions), inline(always))]
+    pub(super) fn number_equal_op(&mut self) {
+        let lhs = self.pop();
+        let rhs = self.ac;
+        let op_result = match (lhs, rhs) {
+            (Object::Fixnum(a), Object::Fixnum(b)) => a == b,
+            (Object::Flonum(a), Object::Flonum(b)) => a.value() == b.value(),
+            _ => eqv(lhs, rhs),
+        };
+        self.set_return_value(op_result.to_obj());
+    }
+
+    #[cfg_attr(not(debug_assertions), inline(always))]
+    pub(super) fn number_ge_op(&mut self) -> Result<(), SchemeError> {
+        let lhs = self.pop();
+        let rhs = self.ac;
+        match (lhs, rhs) {
+            (Object::Fixnum(a), Object::Fixnum(b)) => {
+                self.set_return_value((a >= b).to_obj());
+            }
+            (Object::Flonum(a), Object::Flonum(b)) => {
+                self.set_return_value((a.value() >= b.value()).to_obj());
+            }
+            _ => {
+                if lhs.is_number() && rhs.is_number() {
+                    let op_result = ge(lhs, rhs);
+                    self.set_return_value(op_result.to_obj());
+                } else {
+                    let err_args = self.gc.listn(&[lhs, rhs]);
+                    self.arg_err(">=", "numbers", err_args)?;
+                }
+            }
+        }
+        Ok(())
+    }
+
+    #[cfg_attr(not(debug_assertions), inline(always))]
+    pub(super) fn number_gt_op(&mut self) -> Result<(), SchemeError> {
+        let lhs = self.pop();
+        let rhs = self.ac;
+        match (lhs, rhs) {
+            (Object::Fixnum(a), Object::Fixnum(b)) => {
+                self.set_return_value((a > b).to_obj());
+            }
+            (Object::Flonum(a), Object::Flonum(b)) => {
+                self.set_return_value((a.value() > b.value()).to_obj());
+            }
+            _ => {
+                if lhs.is_number() && rhs.is_number() {
+                    let op_result = gt(lhs, rhs);
+                    self.set_return_value(op_result.to_obj());
+                } else {
+                    let err_args = self.gc.listn(&[lhs, rhs]);
+                    self.arg_err(">", "numbers", err_args)?;
+                }
+            }
+        }
+        Ok(())
+    }
+
+    #[cfg_attr(not(debug_assertions), inline(always))]
+    pub(super) fn number_le_op(&mut self) -> Result<(), SchemeError> {
+        let lhs = self.pop();
+        let rhs = self.ac;
+        match (lhs, rhs) {
+            (Object::Fixnum(a), Object::Fixnum(b)) => {
+                self.set_return_value((a <= b).to_obj());
+            }
+            (Object::Flonum(a), Object::Flonum(b)) => {
+                self.set_return_value((a.value() <= b.value()).to_obj());
+            }
+            _ => {
+                if lhs.is_number() && rhs.is_number() {
+                    let op_result = le(lhs, rhs);
+                    self.set_return_value(op_result.to_obj());
+                } else {
+                    let err_args = self.gc.listn(&[lhs, rhs]);
+                    self.arg_err("<=", "numbers", err_args)?;
+                }
+            }
+        }
+        Ok(())
+    }
+
+    #[cfg_attr(not(debug_assertions), inline(always))]
+    pub(super) fn number_lt_op(&mut self) -> Result<(), SchemeError> {
+        let lhs = self.pop();
+        let rhs = self.ac;
+        match (lhs, rhs) {
+            (Object::Fixnum(a), Object::Fixnum(b)) => {
+                self.set_return_value((a < b).to_obj());
+            }
+            (Object::Flonum(a), Object::Flonum(b)) => {
+                self.set_return_value((a.value() < b.value()).to_obj());
+            }
+            _ => {
+                if lhs.is_number() && rhs.is_number() {
+                    let op_result = lt(lhs, rhs);
+                    self.set_return_value(op_result.to_obj());
+                } else {
+                    let err_args = self.gc.listn(&[lhs, rhs]);
+                    self.arg_err("<", "numbers", err_args)?;
+                }
+            }
+        }
+        Ok(())
+    }
+
+    #[cfg_attr(not(debug_assertions), inline(always))]
+    pub(super) fn number_mul_op(&mut self) {
+        let lhs = self.pop();
+        let rhs = self.ac;
+        let op_result = match (lhs, rhs) {
+            (Object::Fixnum(a), Object::Fixnum(b)) => match a.checked_mul(b) {
+                Some(p) => Object::Fixnum(p),
+                None => mul(&mut self.gc, lhs, rhs),
+            },
+            (Object::Flonum(a), Object::Flonum(b)) => {
+                Object::Flonum(Flonum::new(a.value() * b.value()))
+            }
+            _ => mul(&mut self.gc, lhs, rhs),
+        };
+        self.set_return_value(op_result);
+    }
+
+    #[cfg_attr(not(debug_assertions), inline(always))]
+    pub(super) fn number_div_op(&mut self) -> Result<(), SchemeError> {
+        let n = self.pop();
+        let d = self.ac;
+        if let (Object::Flonum(a), Object::Flonum(b)) = (n, d) {
+            if b.value() != 0.0 {
+                self.set_return_value(Object::Flonum(Flonum::new(a.value() / b.value())));
+                return Ok(());
+            }
+        }
+        match div(&mut self.gc, n, d) {
+            Ok(result) => self.set_return_value(result),
+            Err(SchemeError::Div0) => {
+                let irritants = self.gc.list2(n, d);
+                self.call_assertion_violation_after("/", "divsion by zero", &[irritants])?;
+            }
+            _ => bug!("Unknown error"),
+        }
+        Ok(())
+    }
+
+    #[cfg_attr(not(debug_assertions), inline(always))]
+    pub(super) fn refer_local_push_constant_branch_not_le_op(&mut self) {
+        let n = self.isize_operand();
+        let lhs = self.refer_local(n);
+        let rhs = self.operand();
+        let skip_offset = self.isize_operand();
+        let op_result = match (lhs, rhs) {
+            (Object::Fixnum(a), Object::Fixnum(b)) => a <= b,
+            (Object::Flonum(a), Object::Flonum(b)) => a.value() <= b.value(),
+            _ => le(lhs, rhs),
+        };
+        self.set_return_value(op_result.to_obj());
+        if !op_result {
+            self.pc = self.jump(self.pc, skip_offset - 1);
+        }
+    }
+
+    #[cfg_attr(not(debug_assertions), inline(always))]
+    pub(super) fn refer_local_push_constant_branch_not_ge_op(&mut self) {
+        let n = self.isize_operand();
+        let lhs = self.refer_local(n);
+        let rhs = self.operand();
+        let skip_offset = self.isize_operand();
+        let op_result = match (lhs, rhs) {
+            (Object::Fixnum(a), Object::Fixnum(b)) => a >= b,
+            (Object::Flonum(a), Object::Flonum(b)) => a.value() >= b.value(),
+            _ => ge(lhs, rhs),
+        };
+        self.set_return_value(op_result.to_obj());
+        if !op_result {
+            self.pc = self.jump(self.pc, skip_offset - 1);
+        }
+    }
+
+    #[cfg_attr(not(debug_assertions), inline(always))]
+    pub(super) fn refer_local_branch_not_lt_op(&mut self) {
+        let n = self.isize_operand();
+        let rhs = self.refer_local(n);
+        let lhs = self.pop();
+        let skip_offset = self.isize_operand();
+        let op_result = match (lhs, rhs) {
+            (Object::Fixnum(a), Object::Fixnum(b)) => a < b,
+            (Object::Flonum(a), Object::Flonum(b)) => a.value() < b.value(),
+            _ => lt(lhs, rhs),
         };
         self.set_return_value(op_result.to_obj());
         if !op_result {

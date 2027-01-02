@@ -1,4 +1,3 @@
-use crate::numbers::Flonum;
 use std::ptr::null;
 
 use crate::{
@@ -424,134 +423,25 @@ impl Vm {
                     self.mark_and_sweep();
                 }
                 Op::NumberEqual => {
-                    let lhs = self.pop();
-                    let rhs = self.ac;
-                    let op_result = match (lhs, rhs) {
-                        (Object::Fixnum(a), Object::Fixnum(b)) => a == b,
-                        (Object::Flonum(a), Object::Flonum(b)) => a.value() == b.value(),
-                        _ => eqv(lhs, rhs),
-                    };
-                    self.set_return_value(op_result.to_obj());
+                    self.number_equal_op();
                 }
                 Op::NumberGe => {
-                    let lhs = self.pop();
-                    let rhs = self.ac;
-                    match (lhs, rhs) {
-                        (Object::Fixnum(a), Object::Fixnum(b)) => {
-                            self.set_return_value((a >= b).to_obj());
-                        }
-                        (Object::Flonum(a), Object::Flonum(b)) => {
-                            self.set_return_value((a.value() >= b.value()).to_obj());
-                        }
-                        _ if lhs.is_number() && rhs.is_number() => {
-                            let op_result = ge(lhs, rhs);
-                            self.set_return_value(op_result.to_obj());
-                        }
-                        _ => {
-                            let err_args = self.gc.listn(&[lhs, rhs]);
-                            self.arg_err(">=", "numbers", err_args)?;
-                        }
-                    }
+                    self.number_ge_op()?;
                 }
                 Op::NumberGt => {
-                    let lhs = self.pop();
-                    let rhs = self.ac;
-                    match (lhs, rhs) {
-                        (Object::Fixnum(a), Object::Fixnum(b)) => {
-                            self.set_return_value((a > b).to_obj());
-                        }
-                        (Object::Flonum(a), Object::Flonum(b)) => {
-                            self.set_return_value((a.value() > b.value()).to_obj());
-                        }
-                        _ if lhs.is_number() && rhs.is_number() => {
-                            let op_result = gt(lhs, rhs);
-                            self.set_return_value(op_result.to_obj());
-                        }
-                        _ => {
-                            let err_args = self.gc.listn(&[lhs, rhs]);
-                            self.arg_err(">", "numbers", err_args)?;
-                        }
-                    }
+                    self.number_gt_op()?;
                 }
                 Op::NumberLe => {
-                    let lhs = self.pop();
-                    let rhs = self.ac;
-                    match (lhs, rhs) {
-                        (Object::Fixnum(a), Object::Fixnum(b)) => {
-                            self.set_return_value((a <= b).to_obj());
-                        }
-                        (Object::Flonum(a), Object::Flonum(b)) => {
-                            self.set_return_value((a.value() <= b.value()).to_obj());
-                        }
-                        _ if lhs.is_number() && rhs.is_number() => {
-                            let op_result = le(lhs, rhs);
-                            self.set_return_value(op_result.to_obj());
-                        }
-                        _ => {
-                            let err_args = self.gc.listn(&[lhs, rhs]);
-                            self.arg_err("<=", "numbers", err_args)?;
-                        }
-                    }
+                    self.number_le_op()?;
                 }
                 Op::NumberLt => {
-                    let lhs = self.pop();
-                    let rhs = self.ac;
-                    match (lhs, rhs) {
-                        (Object::Fixnum(a), Object::Fixnum(b)) => {
-                            self.set_return_value((a < b).to_obj());
-                        }
-                        (Object::Flonum(a), Object::Flonum(b)) => {
-                            self.set_return_value((a.value() < b.value()).to_obj());
-                        }
-                        _ if lhs.is_number() && rhs.is_number() => {
-                            let op_result = lt(lhs, rhs);
-                            self.set_return_value(op_result.to_obj());
-                        }
-                        _ => {
-                            let err_args = self.gc.listn(&[lhs, rhs]);
-                            self.arg_err("<", "numbers", err_args)?;
-                        }
-                    }
+                    self.number_lt_op()?;
                 }
                 Op::NumberMul => {
-                    let lhs = self.pop();
-                    let rhs = self.ac;
-                    let op_result = match (lhs, rhs) {
-                        (Object::Fixnum(a), Object::Fixnum(b)) => match a.checked_mul(b) {
-                            Some(p) => Object::Fixnum(p),
-                            None => mul(&mut self.gc, lhs, rhs),
-                        },
-                        (Object::Flonum(a), Object::Flonum(b)) => {
-                            Object::Flonum(Flonum::new(a.value() * b.value()))
-                        }
-                        _ => mul(&mut self.gc, lhs, rhs),
-                    };
-                    self.set_return_value(op_result);
+                    self.number_mul_op();
                 }
                 Op::NumberDiv => {
-                    let n = self.pop();
-                    let d = self.ac;
-                    if let (Object::Flonum(a), Object::Flonum(b)) = (n, d) {
-                        if b.value() != 0.0 {
-                            self.set_return_value(Object::Flonum(Flonum::new(
-                                a.value() / b.value(),
-                            )));
-                            continue;
-                        }
-                    }
-                    match div(&mut self.gc, n, d) {
-                        Ok(result) => self.set_return_value(result),
-
-                        Err(SchemeError::Div0) => {
-                            let irritants = self.gc.list2(n, d);
-                            self.call_assertion_violation_after(
-                                "/",
-                                "divsion by zero",
-                                &[irritants],
-                            )?;
-                        }
-                        _ => bug!("Unknown error"),
-                    }
+                    self.number_div_op()?;
                 }
                 Op::NumberSub => {
                     self.number_sub_op();
@@ -977,34 +867,10 @@ impl Vm {
                     self.constant_op();
                 }
                 Op::ReferLocalPushConstantBranchNotLe => {
-                    let n = self.isize_operand();
-                    let lhs = self.refer_local(n);
-                    let rhs = self.operand();
-                    let skip_offset = self.isize_operand();
-                    let op_result = match (lhs, rhs) {
-                        (Object::Fixnum(a), Object::Fixnum(b)) => a <= b,
-                        (Object::Flonum(a), Object::Flonum(b)) => a.value() <= b.value(),
-                        _ => le(lhs, rhs),
-                    };
-                    self.set_return_value(op_result.to_obj());
-                    if !op_result {
-                        self.pc = self.jump(self.pc, skip_offset - 1);
-                    }
+                    self.refer_local_push_constant_branch_not_le_op();
                 }
                 Op::ReferLocalPushConstantBranchNotGe => {
-                    let n = self.isize_operand();
-                    let lhs = self.refer_local(n);
-                    let rhs = self.operand();
-                    let skip_offset = self.isize_operand();
-                    let op_result = match (lhs, rhs) {
-                        (Object::Fixnum(a), Object::Fixnum(b)) => a >= b,
-                        (Object::Flonum(a), Object::Flonum(b)) => a.value() >= b.value(),
-                        _ => ge(lhs, rhs),
-                    };
-                    self.set_return_value(op_result.to_obj());
-                    if !op_result {
-                        self.pc = self.jump(self.pc, skip_offset - 1);
-                    }
+                    self.refer_local_push_constant_branch_not_ge_op();
                 }
                 Op::ReferLocalPushConstantBranchNotNumberEqual => todo!(),
                 Op::ReferLocalBranchNotNull => {
@@ -1014,19 +880,7 @@ impl Vm {
                     self.branch_not_null_op(skip_offset);
                 }
                 Op::ReferLocalBranchNotLt => {
-                    let n = self.isize_operand();
-                    let rhs = self.refer_local(n);
-                    let lhs = self.pop();
-                    let skip_offset = self.isize_operand();
-                    let op_result = match (lhs, rhs) {
-                        (Object::Fixnum(a), Object::Fixnum(b)) => a < b,
-                        (Object::Flonum(a), Object::Flonum(b)) => a.value() < b.value(),
-                        _ => lt(lhs, rhs),
-                    };
-                    self.set_return_value(op_result.to_obj());
-                    if !op_result {
-                        self.pc = self.jump(self.pc, skip_offset - 1);
-                    }
+                    self.refer_local_branch_not_lt_op();
                 }
                 Op::ReferFreeCall => {
                     let n = self.usize_operand();
