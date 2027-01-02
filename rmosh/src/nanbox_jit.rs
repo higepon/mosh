@@ -436,7 +436,12 @@ impl CompiledProgram {
                     if c.is_fixnum() {
                         let k = c.to_fixnum();
                         a.load_local_to_rax(insn.a);
-                        if let Ok(imm32) = i32::try_from(k) {
+                        if let Ok(imm8) = i8::try_from(k) {
+                            if imm8 != 0 {
+                                // add rax, imm8 (4 bytes; mod 2^48 preserves low 48 bits!)
+                                a.emit(&[0x48, 0x83, 0xC0, imm8 as u8]);
+                            }
+                        } else if let Ok(imm32) = i32::try_from(k) {
                             // add rax, imm32 (mod 2^48 preserves low 48 bits directly!)
                             a.emit(&[0x48, 0x05]);
                             a.emit_i32(imm32);
@@ -461,7 +466,12 @@ impl CompiledProgram {
                 JitOp::LocalSubConstPush => {
                     let k = consts[insn.b as usize].to_fixnum();
                     a.load_local_to_rax(insn.a);
-                    if let Ok(imm32) = i32::try_from(k) {
+                    if let Ok(imm8) = i8::try_from(k) {
+                        if imm8 != 0 {
+                            // sub rax, imm8 (4 bytes; mod 2^48 preserves low 48 bits!)
+                            a.emit(&[0x48, 0x83, 0xE8, imm8 as u8]);
+                        }
+                    } else if let Ok(imm32) = i32::try_from(k) {
                         // sub rax, imm32 (mod 2^48 preserves low 48 bits directly!)
                         a.emit(&[0x48, 0x2D]);
                         a.emit_i32(imm32);
@@ -497,7 +507,9 @@ impl CompiledProgram {
                     a.load_local_to_rax(insn.a);
                     a.emit(&[0x48, 0xC1, 0xE0, 0x10]);
                     a.emit(&[0x48, 0xC1, 0xF8, 0x10]);
-                    if let Ok(imm32) = i32::try_from(k) {
+                    if let Ok(imm8) = i8::try_from(k) {
+                        a.emit(&[0x48, 0x83, 0xF8, imm8 as u8]); // cmp rax, imm8 (4 bytes)
+                    } else if let Ok(imm32) = i32::try_from(k) {
                         a.emit(&[0x48, 0x3D]); // cmp rax, imm32
                         a.emit_i32(imm32);
                     } else {
@@ -510,8 +522,15 @@ impl CompiledProgram {
                     let target = (pc as isize + 1 + insn.imm as isize) as usize;
                     let c = consts[insn.b as usize].0;
                     a.load_local_to_rax(insn.a);
-                    a.mov_rcx_imm64(c);
-                    a.emit(&[0x48, 0x39, 0xC8]);
+                    if let Ok(imm8) = i8::try_from(c as i64) {
+                        a.emit(&[0x48, 0x83, 0xF8, imm8 as u8]);
+                    } else if let Ok(imm32) = i32::try_from(c as i64) {
+                        a.emit(&[0x48, 0x3D]);
+                        a.emit_i32(imm32);
+                    } else {
+                        a.mov_rcx_imm64(c);
+                        a.emit(&[0x48, 0x39, 0xC8]);
+                    }
                     a.jne_pc(target);
                 }
                 JitOp::LocalLtLocalJmp => {
@@ -570,21 +589,22 @@ impl CompiledProgram {
                     a.emit(&[0x48, 0x89, 0xC3]);
                 }
                 JitOp::Car => {
-                    a.mov_rcx_imm64(PAYLOAD_MASK);
-                    a.emit(&[0x48, 0x21, 0xCB]);
-                    a.emit(&[0x48, 0x8B, 0x1B]);
+                    a.emit(&[0x48, 0xC1, 0xE3, 0x10]); // shl rbx, 16
+                    a.emit(&[0x48, 0xC1, 0xEB, 0x10]); // shr rbx, 16
+                    a.emit(&[0x48, 0x8B, 0x1B]); // mov rbx, [rbx]
                 }
                 JitOp::Cdr => {
-                    a.mov_rcx_imm64(PAYLOAD_MASK);
-                    a.emit(&[0x48, 0x21, 0xCB]);
-                    a.emit(&[0x48, 0x8B, 0x5B, 0x08]);
+                    a.emit(&[0x48, 0xC1, 0xE3, 0x10]); // shl rbx, 16
+                    a.emit(&[0x48, 0xC1, 0xEB, 0x10]); // shr rbx, 16
+                    a.emit(&[0x48, 0x8B, 0x5B, 0x08]); // mov rbx, [rbx+8]
                 }
                 JitOp::CdrCar => {
-                    a.mov_rcx_imm64(PAYLOAD_MASK);
-                    a.emit(&[0x48, 0x21, 0xCB]);
-                    a.emit(&[0x48, 0x8B, 0x5B, 0x08]);
-                    a.emit(&[0x48, 0x21, 0xCB]);
-                    a.emit(&[0x48, 0x8B, 0x1B]);
+                    a.emit(&[0x48, 0xC1, 0xE3, 0x10]); // shl rbx, 16
+                    a.emit(&[0x48, 0xC1, 0xEB, 0x10]); // shr rbx, 16
+                    a.emit(&[0x48, 0x8B, 0x5B, 0x08]); // mov rbx, [rbx+8]
+                    a.emit(&[0x48, 0xC1, 0xE3, 0x10]); // shl rbx, 16
+                    a.emit(&[0x48, 0xC1, 0xEB, 0x10]); // shr rbx, 16
+                    a.emit(&[0x48, 0x8B, 0x1B]); // mov rbx, [rbx]
                 }
                 JitOp::VectorMake => {
                     let len = insn.a as u64;
