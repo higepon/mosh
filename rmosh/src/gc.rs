@@ -356,6 +356,7 @@ impl Gc {
         Object::Procedure(self.alloc(Procedure::new(func, name.to_string())))
     }
 
+    #[cfg_attr(not(debug_assertions), inline(always))]
     pub fn new_string(&mut self, s: &str) -> Object {
         let s = self.alloc(SString::new(s));
         Object::String(s)
