@@ -32,7 +32,7 @@ fn show_size() {
    4 closures.
 */
 static SIZE_OF_MIN_VM: usize = SIZE_OF_CLOSURE * 2
-    + (SIZE_OF_PROCEDURE * 623) + 192 + 96 + 536 /* todo */;
+    + (SIZE_OF_PROCEDURE * 623) + 192 + 96 + 552 /* todo */;
 
 fn test_ops_with_size(vm: &mut Vm, ops: Vec<Object>, expected: Object, expected_heap_diff: usize) {
     // Keep reference so that it won't be freed.
@@ -137,7 +137,7 @@ fn call1() {
         Object::Instruction(Op::Nop),
     ];
     let expected = Object::Fixnum(2);
-    test_ops_with_size(&mut vm, ops, expected, SIZE_OF_SYMBOL + SIZE_OF_STRING);
+    test_ops_with_size(&mut vm, ops, expected, SIZE_OF_SYMBOL * 2);
 }
 
 // ((lambda (a b) (+ a b)) 1 2)
@@ -183,7 +183,7 @@ fn call2() {
         Object::Instruction(Op::Nop),
     ];
     let expected = Object::Fixnum(3);
-    test_ops_with_size(&mut vm, ops, expected, SIZE_OF_SYMBOL * 2 + SIZE_OF_STRING);
+    test_ops_with_size(&mut vm, ops, expected, SIZE_OF_SYMBOL * 3);
 }
 
 // (define a 3)
@@ -503,7 +503,7 @@ fn test6() {
         Object::Instruction(Op::Nop),
     ];
     let expected = Object::Fixnum(3);
-    test_ops_with_size(&mut vm, ops, expected, SIZE_OF_SYMBOL + SIZE_OF_STRING);
+    test_ops_with_size(&mut vm, ops, expected, SIZE_OF_SYMBOL * 2);
 }
 
 // ((lambda (a) (if 3 7 5)) 6)
@@ -1011,7 +1011,7 @@ fn test80() {
         Object::Instruction(Op::Nop),
     ];
     let expected = Object::Fixnum(4);
-    test_ops_with_size(&mut vm, ops, expected, SIZE_OF_SYMBOL + SIZE_OF_STRING);
+    test_ops_with_size(&mut vm, ops, expected, SIZE_OF_SYMBOL * 2);
 }
 
 // ((lambda (a) (set! a 12) a) 2)

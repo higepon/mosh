@@ -324,6 +324,8 @@ impl Vm {
     }
 
     pub fn set_symbol_value(&mut self, symbol: GcRef<Symbol>, value: Object) {
+        let mut sym = symbol;
+        sym.global_value = Some(value);
         self.globals.insert(symbol, value);
     }
 
@@ -339,6 +341,8 @@ impl Vm {
     }
 
     pub fn set_global_value(&mut self, key: GcRef<Symbol>, value: Object) {
+        let mut sym = key;
+        sym.global_value = Some(value);
         self.globals.insert(key, value);
     }
 
