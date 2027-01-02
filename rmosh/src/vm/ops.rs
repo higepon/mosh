@@ -350,18 +350,17 @@ impl Vm {
                         (unsafe { self.sp.offset_from(self.stack.as_ptr()) } - argc) as usize;
                     let uargc: usize = argc as usize;
                     self.cl = self.ac;
-                    let mut stack_buf = [Object::Unspecified; 8];
-                    let mut heap_buf: Vec<Object>;
-                    let args: &mut [Object] = if uargc <= 8 {
-                        stack_buf[..uargc].copy_from_slice(&self.stack[start..start + uargc]);
-                        &mut stack_buf[..uargc]
-                    } else {
-                        heap_buf = self.stack[start..start + uargc].to_owned();
-                        &mut heap_buf[..]
-                    };
-
                     // We convert apply call to Op::Call.
-                    if procedure.func as usize == procs::apply as usize {
+                    if procedure.func as usize == procs::apply as *const () as usize {
+                        let mut stack_buf = [Object::Unspecified; 8];
+                        let mut heap_buf: Vec<Object>;
+                        let args: &mut [Object] = if uargc <= 8 {
+                            stack_buf[..uargc].copy_from_slice(&self.stack[start..start + uargc]);
+                            &mut stack_buf[..uargc]
+                        } else {
+                            heap_buf = self.stack[start..start + uargc].to_owned();
+                            &mut heap_buf[..]
+                        };
                         if argc == 1 {
                             self.call_assertion_violation_after(
                                 "apply",
@@ -407,8 +406,10 @@ impl Vm {
                                 self.push(args[i as usize]);
                             }
                         }
-                    } else if procedure.func as usize == procs::eval as usize {
+                    } else if procedure.func as usize == procs::eval as *const () as usize {
                         self.pc = self.allocate_return_code(argc);
+                        let args_ptr = unsafe { self.stack.as_mut_ptr().add(start) };
+                        let args = unsafe { std::slice::from_raw_parts_mut(args_ptr, uargc) };
                         (procedure.func)(self, args)?;
                     } else {
                         self.cl = self.ac;
@@ -417,15 +418,8 @@ impl Vm {
                         } else {
                             self.allocate_return_code(argc)
                         };
-                        /*
-                        // debug
-                        let free_vars = default_free_vars(&mut self.gc);
-                        for free_var in free_vars {
-                            if free_var.to_procedure().func as usize == procedure.func as usize {
-                                println!("free_var={} called", free_var.to_procedure().name)
-                            }
-                        }
-                        */
+                        let args_ptr = unsafe { self.stack.as_mut_ptr().add(start) };
+                        let args = unsafe { std::slice::from_raw_parts_mut(args_ptr, uargc) };
                         self.ac = (procedure.func)(self, args)?;
                     }
                 }
