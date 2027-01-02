@@ -43,6 +43,14 @@ impl Vm {
         self.gc.mark_object(self.ac);
         self.gc.mark_object(self.cl);
         self.gc.mark_object(self.dc);
+        if let Object::Closure(dc) = self.dc {
+            if !dc.ops.is_null() {
+                for i in 0..dc.ops_len {
+                    let op = unsafe { *dc.ops.add(i) };
+                    self.gc.mark_object(op);
+                }
+            }
+        }
         self.gc.mark_object(self.expected);
 
         // Global variables.

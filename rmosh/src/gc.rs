@@ -194,9 +194,13 @@ impl Gc {
         }
     }
 
-    #[inline(always)]
+    #[cfg_attr(not(debug_assertions), inline(always))]
     fn alloc_pair(&mut self, first: Object, second: Object) -> GcRef<Pair> {
-        let ptr: *mut Pair = if let Some(p) = self.free_pairs.pop() {
+        #[cfg(not(feature = "test_gc_size"))]
+        let popped = self.free_pairs.pop();
+        #[cfg(feature = "test_gc_size")]
+        let popped: Option<NonNull<Pair>> = None;
+        let ptr: *mut Pair = if let Some(p) = popped {
             p.as_ptr()
         } else {
             if self.pair_chunk_idx >= PAIR_CHUNK_SIZE {
@@ -227,7 +231,7 @@ impl Gc {
         }
     }
 
-    #[inline(always)]
+    #[cfg_attr(not(debug_assertions), inline(always))]
     pub fn cons(&mut self, first: Object, second: Object) -> Object {
         let pair = self.alloc_pair(first, second);
         Object::Pair(pair)
@@ -361,7 +365,8 @@ impl Gc {
         let v = self.alloc(Vector::new(data));
         Object::Vector(v)
     }
-    #[inline(always)]
+
+    #[cfg_attr(not(debug_assertions), inline(always))]
     pub fn new_vector_from_vec(&mut self, data: Vec<Object>) -> Object {
         Object::Vector(self.alloc(Vector {
             header: GcHeader::new(ObjectType::Vector),
@@ -1123,7 +1128,7 @@ impl Gc {
         );
         self.current_alloc_size -= free_size;
         if object_type == ObjectType::Pair {
-            let x: *mut Pair = unsafe { mem::transmute(object_ptr) };
+            let x = (object_ptr as *mut GcHeader) as *mut Pair;
             unsafe {
                 self.free_pairs.push(NonNull::new_unchecked(x));
             }
@@ -1133,7 +1138,7 @@ impl Gc {
     }
 
     #[cfg(not(feature = "test_gc_size"))]
-    #[inline(always)]
+    #[cfg_attr(not(debug_assertions), inline(always))]
     fn free(&mut self, object_ptr: *mut GcHeader) {
         match unsafe { (*object_ptr).obj_type } {
             ObjectType::Socket => {
@@ -1420,9 +1425,6 @@ impl Gc {
         let mut stayed = 0;
         let mut _freed = 0;
         let mut previous: Option<NonNull<GcHeader>> = None;
-        let mut current: Option<NonNull<GcHeader>> = self.first;
-        let mut counter_map: HashMap<ObjectType, usize> = HashMap::new();
-        let mut freed_map: HashMap<ObjectType, usize> = HashMap::new();
         if !self.show_stats {
             let mut previous: Option<NonNull<GcHeader>> = None;
             let mut current = self.first;
@@ -1446,6 +1448,9 @@ impl Gc {
             }
             return;
         }
+        let mut current: Option<NonNull<GcHeader>> = self.first;
+        let mut counter_map: HashMap<ObjectType, usize> = HashMap::new();
+        let mut freed_map: HashMap<ObjectType, usize> = HashMap::new();
         while let Some(mut object) = current {
             total += 1;
             unsafe {
