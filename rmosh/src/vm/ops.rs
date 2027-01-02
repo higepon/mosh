@@ -320,6 +320,19 @@ impl Vm {
                             )?;
                         }
                     } else if argc == closure.argc {
+                        #[cfg(all(feature = "nanbox", target_arch = "x86_64", unix))]
+                        if closure.free_vars.is_empty() {
+                            let start = (unsafe { self.sp.offset_from(self.stack.as_ptr()) } - argc)
+                                as usize;
+                            let args = &self.stack[start..start + argc as usize];
+                            if let Some(res) =
+                                crate::nanbox_lower::try_run_closure_jit(self.ac, &closure, args)
+                            {
+                                self.set_return_value(res);
+                                self.pc = self.allocate_return_code(argc);
+                                break 'call;
+                            }
+                        }
                         self.fp = self.dec(self.sp, argc);
                     } else {
                         self.call_assertion_violation_after(
