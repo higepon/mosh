@@ -32,9 +32,20 @@
             if (ac_.isCProcedure()) {
                 COUNT_CALL(ac_);
                 cl_ = ac_;
+                CProcedure* const cprocedure = ac_.toCProcedure();
+                const auto proc = cprocedure->proc;
+                if (!MOSH_UNLIKELY(proc == applyEx || proc == evalEx || proc == internalFfiCallEx || proc == putStringEx)) {
+                    // set pc_ before call() for pointing where to return.
+                    // we can't "goto return_entry;", since pc_ will be overwritten by cprocedure on error.
+                    pc_  = cprocedure->returnCode;
+                    pc_[0] = Object::makeRaw(INSTRUCTION(RETURN));
+                    pc_[1] = operand;
+                    VM_ASSERT(operand.isFixnum());
+                    const fixedint argc = operand.toFixnum();
+                    ac_ = cprocedure->call(this, argc, sp_ - argc);
                 // applyEx is just used for marking
                 // We convert the apply request to a call request.
-                if (ac_.toCProcedure()->proc == applyEx) {
+                } else if (proc == applyEx) {
                     const fixedint argc = operand.toFixnum();
                     Object* argv = sp_ - argc;
                     if (argc == 1) {
@@ -72,7 +83,7 @@
                             push(argv[i]);
                         }
                     }
-                } else if (ac_.toCProcedure()->proc == evalEx) {
+                } else if (proc == evalEx) {
                     // don't share retCode with others.
                     // because apply's arguments length is not constant.
                     Object* const retCode = Object::makeObjectArray(2);
@@ -84,7 +95,7 @@
                     pc_  = retCode;
 
                     ac_.toCProcedure()->call(this, argc, sp_ - argc);
-                } else if (ac_.toCProcedure()->proc == internalFfiCallEx || ac_.toCProcedure()->proc == putStringEx) {
+                } else if (proc == internalFfiCallEx || proc == putStringEx) {
                     // ffi-call may be called recursively by ffi-callback.
                     Object* const retCode = Object::makeObjectArray(2);
                     retCode[0] = Object::makeRaw(INSTRUCTION(RETURN));
@@ -93,17 +104,6 @@
                     VM_ASSERT(operand.isFixnum());
                     const fixedint argc = operand.toFixnum();
                     pc_  = retCode;
-                    ac_ = ac_.toCProcedure()->call(this, argc, sp_ - argc);
-                } else {
-                    CProcedure* const cprocedure = ac_.toCProcedure();
-                    // set pc_ before call() for pointing where to return.
-                    // we can't "goto return_entry;", since pc_ will be overwritten by cprocedure on error.
-                    pc_  = cprocedure->returnCode;
-                    pc_[0] = Object::makeRaw(INSTRUCTION(RETURN));
-                    pc_[1] = operand;
-                    VM_ASSERT(operand.isFixnum());
-                    const fixedint argc = operand.toFixnum();
-                    cl_ = ac_;
                     ac_ = ac_.toCProcedure()->call(this, argc, sp_ - argc);
                 }
             } else if (ac_.isClosure()) {

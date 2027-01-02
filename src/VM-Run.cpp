@@ -527,6 +527,8 @@ Object VM::runLoop(Object* code, jmp_buf returnPoint, bool returnTable /* = fals
                 const fixedint val = n.toFixnum() + ac_.toFixnum();
                 ac_ = Bignum::makeInteger(val);
 #endif
+            } else if (n.isFlonum() && ac_.isFlonum()) {
+                ac_ = Object::makeFlonum(n.toFlonum()->value() + ac_.toFlonum()->value());
             } else {
 
                 const Object v = ac_;
@@ -543,6 +545,8 @@ Object VM::runLoop(Object* code, jmp_buf returnPoint, bool returnTable /* = fals
             // short cut for Fixnum. Benchmarks tell me this is strongly required.
             if (n.isFixnum() && ac_.isFixnum()) {
                 ac_ = Object::makeBool(n.val == ac_.val);
+            } else if (n.isFlonum() && ac_.isFlonum()) {
+                ac_ = Object::makeBool(n.toFlonum()->value() == ac_.toFlonum()->value());
             } else {
                 if (n.isNumber() && ac_.isNumber()) {
                     ac_ = Object::makeBool(Arithmetic::eq(n, ac_));
@@ -608,8 +612,12 @@ Object VM::runLoop(Object* code, jmp_buf returnPoint, bool returnTable /* = fals
         }
         CASE(NUMBER_DIV)
         {
-            bool isDiv0Error = false;
             const Object n = pop();
+            if (n.isFlonum() && ac_.isFlonum()) {
+                ac_ = Object::makeFlonum(n.toFlonum()->value() / ac_.toFlonum()->value());
+                NEXT1;
+            }
+            bool isDiv0Error = false;
             ac_ = Arithmetic::div(n, ac_, isDiv0Error);
             if (isDiv0Error) {
                 callAssertionViolationAfter(this, UC("/"), UC("division by zero"), L2(n, ac_));
@@ -634,6 +642,8 @@ Object VM::runLoop(Object* code, jmp_buf returnPoint, bool returnTable /* = fals
                 const fixedint val = n.toFixnum() - ac_.toFixnum();
                 ac_ = Bignum::makeInteger(val);
 #endif
+            } else if (n.isFlonum() && ac_.isFlonum()) {
+                ac_ = Object::makeFlonum(n.toFlonum()->value() - ac_.toFlonum()->value());
             } else {
                 ac_ = Arithmetic::sub(n, ac_);
                 if (ac_.isFalse()) {
@@ -658,6 +668,8 @@ Object VM::runLoop(Object* code, jmp_buf returnPoint, bool returnTable /* = fals
                 const fixedint val = n.toFixnum() - ac_.toFixnum();
                 ac_ = Bignum::makeInteger(val);
 #endif
+            } else if (n.isFlonum() && ac_.isFlonum()) {
+                ac_ = Object::makeFlonum(n.toFlonum()->value() - ac_.toFlonum()->value());
             } else {
                 ac_ = Arithmetic::sub(n, ac_);
             }
@@ -683,6 +695,8 @@ Object VM::runLoop(Object* code, jmp_buf returnPoint, bool returnTable /* = fals
                 const fixedint val = n.toFixnum() + ac_.toFixnum();
                 ac_ = Bignum::makeInteger(val);
 #endif
+            } else if (n.isFlonum() && ac_.isFlonum()) {
+                ac_ = Object::makeFlonum(n.toFlonum()->value() + ac_.toFlonum()->value());
             } else {
                 ac_ = Arithmetic::add(n, ac_);
                 if (ac_.isFalse()) {
